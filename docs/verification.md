@@ -72,3 +72,23 @@ See `docs/audit-2026-12-29.md` for the pre-release gate audit.
 - Local BM25 only; no Spotlight/remote ranker, so no egress path exists.
 - Model routing is `off` and not implemented.
 - Permission enforcement is deliberately absent; pruning is advisory.
+
+## Native Phase 1 verification — OpenCode 2.6.7 (2026-12-29)
+
+Environment: locally installed `@opencode/cli@2.6.7` at `/private/tmp/oc267`, isolated `HOME`/`XDG_CONFIG_HOME`/`XDG_DATA_HOME`, temp `KESTREL_CONFIG_DIR`/`KESTREL_STATE_DIR`, built `main`, and no global config edits.
+
+| Check | Result |
+|---|---|
+| Plugin load | TUI `/plugins` lists exactly one `kestrel`; server log shows only the project entrypoint. |
+| Turn identifiers | `turn.start`, `model.request`, `tool.call`, `tool.result` and `turn.end` all carry the same event-hash `kestrel.turn.id`. |
+| Multiple/concurrent turns | Two turns in one session plus two concurrent sessions: 4 starts, 4 ends, 3 session hashes; tool calls/results correlate to their starting turn. |
+| Revocation | 30 records before `/kestrel revoke`; second prompt left the count at 30; consent became `granted:false, originalOutput:false`. |
+| Cost precision | Recorded `kestrel.cost.usd=0.000865128` exactly matched the final native usage snapshot. |
+| Usage aggregation | Three cumulative `session.usage.updated` snapshots produced one `turn.end` with the latest totals (4771 input / 55 output), not a sum. |
+
+Earlier duplicate/failed plugin entries and missing telemetry were environmental:
+
+- The host `~/.config/opencode/plugins/kestrel` installation remained on OpenCode's discovery path in the non-isolated run, producing two `kestrel` entries (one failed) and writes outside the temp state directory. A clean `HOME` with only the project plugin loads exactly one.
+- `opencode run --session <arbitrary>` fails with `Expected a string starting with "ses"`; those attempts produced no telemetry. This is CLI input validation, not a Kestrel defect.
+
+No Kestrel source change was required for these causes. Existing user telemetry was not modified or deleted.
