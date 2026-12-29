@@ -189,7 +189,7 @@ export class TelemetryModule {
   readonly id = "telemetry";
   readonly readOnly = true as const;
   #state: TelemetryState;
-  readonly #sink: TelemetrySink | undefined;
+  #sink: TelemetrySink | undefined;
   readonly installationId: string;
   #onState?: (state: TelemetryState) => void;
 
@@ -234,6 +234,20 @@ export class TelemetryModule {
       await this.#sink?.flush(signal);
     } catch {
       /* ignore */
+    }
+  }
+
+  /** Stop recording immediately. Queued pre-revocation records are flushed once, then the sink is closed. */
+  async disable(reason: string): Promise<void> {
+    const sink = this.#sink;
+    this.#sink = undefined;
+    this.#state = { mode: "off", state: "off", reason };
+    this.#onState?.(this.#state);
+    try {
+      await sink?.flush();
+      await sink?.close?.();
+    } catch {
+      /* a disabled sink never breaks a hook */
     }
   }
 

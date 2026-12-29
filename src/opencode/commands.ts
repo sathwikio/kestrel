@@ -57,16 +57,32 @@ export async function handleKestrelCommand(input: CommandInput, deps: CommandDep
         return JSON.stringify(deps.runtime.status(deps.capabilities), null, 2);
       case "config":
         return JSON.stringify(deps.runtime.config, null, 2);
-      case "consent":
-        if (parsed.args[0] === "storage") {
-          grantConsent(deps.paths, new Date(), { originalOutput: true });
-          return "Kestrel consent recorded: original-output storage is enabled for relevance enforcement. Takes effect on the next session.";
+      case "consent": {
+        const storage = parsed.args[0] === "storage";
+        grantConsent(deps.paths, new Date(), storage ? { originalOutput: true } : {});
+        await deps.runtime.reload("consent_granted");
+        const status = deps.runtime.status();
+        const effective = status.modules.map((m) => `${m.module}=${m.state}`).join(", ");
+        if (!storage) {
+          return `Kestrel consent recorded: metadata-only telemetry is available on the next session. Original-output storage remains off. Effective now: ${effective}.`;
         }
-        grantConsent(deps.paths);
-        return "Kestrel consent recorded: metadata-only telemetry is available on the next session. Original-output storage remains off.";
-      case "revoke":
+        if (!status.consent.originalOutput) {
+          return `Kestrel consent recorded, but original-output storage is not enabled because managed policy forbids content capture. Effective now: ${effective}.`;
+        }
+        return `Kestrel consent recorded: original-output storage is enabled for relevance enforcement. Takes effect on the next session. Effective now: ${effective}.`;
+      }
+      case "revoke": {
         revokeConsent(deps.paths);
-        return "Kestrel consent revoked. All modules and original-output storage are off.";
+        await deps.runtime.reload("consent_revoked");
+        const status = deps.runtime.status();
+        const effective = status.modules.map((m) => `${m.module}=${m.state}`).join(", ");
+        const retained = "Previously recorded telemetry and stored originals are retained, not deleted.";
+        if (status.consent.granted) {
+          const source = deps.runtime.managed.telemetry?.requireConsent === false ? "managed policy requires consent" : "project or plugin configuration grants consent";
+          return `Kestrel consent recorded as revoked, but ${source}, so telemetry remains active. Effective: ${effective}. ${retained}`;
+        }
+        return `Kestrel consent revoked. All modules and original-output storage are off. Effective: ${effective}. ${retained}`;
+      }
       case "restore": {
         const sha = (parsed.args[0] ?? "").toLowerCase();
         if (!/^[0-9a-f]{64}$/.test(sha)) return `Invalid or missing sha256. ${COMMAND_USAGE}`;

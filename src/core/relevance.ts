@@ -266,17 +266,23 @@ export interface RelevanceOutcome {
 
 export class RelevanceEngine {
   readonly cascade: RankerCascade;
-  readonly allowStorage: boolean;
+  allowStorage: boolean;
   constructor(
     readonly config: RelevanceConfig,
     readonly store: ProvenanceStore,
     rankers: LineRanker[] = [],
-    readonly mode: "off" | "shadow" | "enforce" = config.mode,
+    public mode: "off" | "shadow" | "enforce" = config.mode,
     opts: { allowStorage?: boolean } = {},
   ) {
     this.cascade = new RankerCascade(config.maxCacheEntries);
     this.allowStorage = opts.allowStorage ?? false;
     for (const ranker of rankers) this.cascade.register(ranker);
+  }
+
+  /** Stop all processing and forbid new original-output writes. */
+  forceOff(): void {
+    this.mode = "off";
+    this.allowStorage = false;
   }
 
   async process(input: { tool: string; text: string; task: string; source: string; sourcePath?: string }): Promise<RelevanceOutcome> {

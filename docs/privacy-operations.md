@@ -32,3 +32,9 @@ Troubleshooting:
 - Uninstall: remove the plugin entry; there is no provider/model/config state to undo.
 
 Emergency stop: set `KESTREL_MANAGED_FILE` to a policy with `forceOff: ["telemetry","decisions","relevance"]`, or set all three modes to `off` in project config. No restart is required beyond the next hook/config load.
+
+## Consent changes in an active session
+
+`/kestrel revoke` writes the user-level consent record and reloads user, project and managed configuration into the **active** runtime. If consent is required and now absent, telemetry stops immediately: queued records are flushed once, the sink is closed, and decisions/relevance are forced off for the rest of the process. No new telemetry records, blob writes, tool pruning or result replacement can occur after the command returns. Project configuration, plugin options and managed policy still take precedence, so `/kestrel revoke` reports the effective state rather than assuming success; a managed `requireConsent: false` keeps telemetry active and says so.
+
+Revocation does not delete data. Previously written `${XDG_STATE_HOME:-~/.local/state}/kestrel/events.jsonl` records and any stored originals under `blobs/` remain in place, subject to the existing retention window, until the operator removes them. `/kestrel consent` and `/kestrel consent storage` also reload configuration, but enabling a module that was off when the session started still requires a new session because hooks are registered at load time.
