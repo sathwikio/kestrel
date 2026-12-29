@@ -12,11 +12,14 @@ export interface ContentRef {
 }
 
 export interface Usage {
-  inputTokens: number;
-  outputTokens: number;
+  inputTokens?: number;
+  outputTokens?: number;
   cachedTokens?: number;
   reasoningTokens?: number;
 }
+
+/** Provider usage snapshots are cumulative session totals, not per-request deltas. */
+export type UsageScope = "session_cumulative" | "incremental";
 
 export type ModelId = { providerID: string; modelID: string };
 export type RequestKind = "primary" | "compaction" | "title" | "generate";
@@ -26,7 +29,7 @@ export type KestrelEvent =
   | { type: "model.request"; sessionId: string; turnId: string; model: ModelId; kind: RequestKind; tools: number; tokensEstimated: number; at: number }
   | { type: "tool.call"; sessionId: string; turnId: string; callId: string; tool: string; inputRef: ContentRef; at: number }
   | { type: "tool.result"; sessionId: string; turnId: string; callId: string; tool: string; status: "ok" | "error"; resultRef: ContentRef; originalTokens: number; at: number }
-  | { type: "turn.end"; sessionId: string; turnId: string; usage: Usage; costUsd?: number; at: number }
+  | { type: "turn.end"; sessionId: string; turnId: string; usage?: Usage; costUsd?: number; usageScope?: UsageScope; at: number }
   | {
       type: "decision";
       sessionId: string;
