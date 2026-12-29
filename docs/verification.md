@@ -1,0 +1,74 @@
+# Verification — OpenCode 2.6.7
+
+Evidence captured 2026-12-29. No network export, no publication.
+
+## Runtime capability probe
+
+A disposable capability-probe plugin log (local, not published) was produced before implementation. It confirms:
+
+| Capability | Observed |
+|---|---|
+| Runtime version | `ctx.app.version` = `2.6.7` |
+| Context mutation | `event.tools` is mutable; deleting `webfetch` reduced 12 → 11 in that request. The catalog is rebuilt on the next model request, so pruning is re-applied every request. |
+| Tool result shape | `{ content: [{type:"text",text}], output, metadata }`; mutating `content[0].text` and `output.output` is honoured. |
+| Tool hooks | `execute.before` and `execute.after` fire for native tools; `execute.before` cannot veto. |
+| Event stream | `session.execution.*`, `session.step.*`, `session.tool.*`, `session.usage.updated` observed. |
+| Custom tools/commands | `tool.transform` and `command.transform` load. |
+| Storage | Not used as a source of truth; config files are authoritative. |
+
+The five unverified items in the architecture (§4) are therefore treated as follows: result shape verified; catalog deletion is per-request; storage is not used; permission enforcement is **not** implemented (advisory only); usage/cost fields are read from `session.usage.updated` and `session.step.ended` without being required.
+
+## Automated tests
+
+`npm test` → **65 passed**. Coverage: consent gate and config precedence (user < project < options, managed wins, invalid managed fails closed), secret redaction, metadata telemetry content-freedom, JSONL batching/rotation, BM25 line ranking, packing/neighbours/guards, provenance retention and path traversal rejection, shadow vs enforce, fail-open (missing/timeout/allowlist), cache, decision safety (core/named kept, denied excluded, bounded prior, confidence fail-open, rejection memory), supervisor circuit breaking/isolation, adapter result-shape handling, current-task extraction, the core/harness import boundary, and command payloads/diagnostics (status, consent, revoke, restore, config, invalid actions and delivery failures).
+
+## Offline replay evaluation
+
+`node scripts/eval.mjs` → `eval-results.json`
+
+```
+cases: 12
+meanTokenReduction: 0.5101 (51.0%)
+minTokenReduction: 0.4869
+meanNeededLineRecall: 1.0
+p95Ms: 1.12
+failures: 0
+gates: all true (mean reduction ≥20%, recall ≥90%, p95 ≤50ms, zero fallbacks)
+```
+
+The 51% mean reduction is measured on the core packer at target 0.40 / max 0.60. Enforcement is opt-in and requires separate original-output storage consent; it is gated on session-level measurement, not this synthetic suite.
+
+## Native evaluation (real OpenCode 2.6.7)
+
+`node scripts/native-eval.mjs` → local `native-eval-results.json` (generated, not tracked) — **20/20 checks passed** across five real sessions. The tarball was installed into a throwaway temporary project; plugins loaded through `.opencode/plugins/*.ts` with `opencode run --standalone`.
+
+| Scenario | Result |
+|---|---|
+| No consent | Plugin loaded; **0 telemetry records**; session completed. |
+| Telemetry-only | Metadata records emitted, including `tool.result` for `shell`; no `seq 1 400` / `DONE` text in telemetry. |
+| Relevance shadow | Counterfactual ratio <1 recorded; downstream probe saw **no marker** (result unchanged); no original output stored. |
+| Relevance enforce | `kestrel.relevance.shadow=false`; downstream hook saw the elision marker; result length shrank; original blob exists at the recorded SHA-256 (separate storage consent). |
+| Decisions enforce | Decision recorded (`candidates=12`, `selected=8`) with `allowPruning: true`; downstream saw 8 tools, with `glob`/`grep` pruned; session completed. |
+
+The downstream probe is a second plugin (`zzz-probe.ts`) registered after Kestrel. It observed the actual `execute.after` result and `context.tools`, so the shadow/enforce claims are not inferred from Kestrel's own logs.
+
+## Package verification
+
+`node scripts/pack-check.mjs` → local `pack-check-results.json` (generated, not tracked) — **13/13 checks passed**
+
+- `npm pack` produces `kestrel-opencode-0.1.0.tgz`.
+- Tarball includes `dist/core`, `dist/opencode`, README, LICENSE, NOTICE, docs; no `node_modules`.
+- Clean install of the tarball succeeds with the repository's `@opencode/plugin@2.6.7` peer linked; clean uninstall removes the package and leaves `opencode.json` byte-identical.
+- Both exports import from the installed package; plugin id is `kestrel`.
+- `@opencode/plugin` is peer-only; runtime dependency is `zod` only.
+- Built core contains no `@opencode/` import.
+
+See `docs/audit-2026-12-29.md` for the pre-release gate audit.
+
+## Known limitations
+
+- Metadata-only: `redacted`/`full` modes are accepted by config but downgraded to metadata; content capture is not implemented.
+- Local JSONL only; no OTLP exporter, no Langfuse SDK.
+- Local BM25 only; no Spotlight/remote ranker, so no egress path exists.
+- Model routing is `off` and not implemented.
+- Permission enforcement is deliberately absent; pruning is advisory.

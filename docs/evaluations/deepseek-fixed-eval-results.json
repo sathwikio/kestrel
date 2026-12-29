@@ -1,0 +1,88 @@
+{
+  "evaluation": "deepseek-fixed-eval",
+  "anonymized": true,
+  "environment": {
+    "hardware": "Apple M5, 24 GB unified memory",
+    "os": "macOS 27.3 (arm64, Darwin 27.3.0)",
+    "harness": "OpenCode 2.6.7",
+    "model": "nexus-fireworks/accounts/fireworks/models/deepseek-v4p1-flash-1214#high",
+    "technologies": ["TypeScript ESM", "Node.js 22", "Zod", "Vitest", "local BM25", "RRF", "JSONL telemetry", "SHA-256 blob store"]
+  },
+  "design": {
+    "runs": 30,
+    "tasks": 5,
+    "arms": 2,
+    "repetitions_per_task": 3,
+    "arms_detail": {
+      "A": "native OpenCode; no Kestrel plugin",
+      "B": "Kestrel decisions enforce, allowPruning true, maxTools 8, coreTools shell/read, relevance off, metadata telemetry"
+    },
+    "isolation": "fresh workspace, fresh XDG config/state/database roots, fresh session per run",
+    "order": "balanced alternating A/B per task across repetitions",
+    "aggregation": "sums of per-task medians; total-sum deltas in parentheses"
+  },
+  "correctness": {
+    "A": { "correct": 15, "n": 15 },
+    "B": { "correct": 15, "n": 15 },
+    "total": { "correct": 30, "n": 30 },
+    "regressions": 0,
+    "by_task": { "t1": "3/3 both", "t2": "3/3 both", "t3": "3/3 both", "t4": "3/3 both", "t5": "3/3 both" }
+  },
+  "per_task_medians": {
+    "t1": { "A": { "tokens_total": 168361, "tool_calls": 6, "cost_usd": 0.00534, "wall_s": 8.80 }, "B": { "tokens_total": 128758, "tool_calls": 4, "cost_usd": 0.00476, "wall_s": 5.98 } },
+    "t2": { "A": { "tokens_total": 44361, "tool_calls": 4, "cost_usd": 0.00129, "wall_s": 4.47 }, "B": { "tokens_total": 40968, "tool_calls": 4, "cost_usd": 0.00096, "wall_s": 4.90 } },
+    "t3": { "A": { "tokens_total": 56668, "tool_calls": 5, "cost_usd": 0.00137, "wall_s": 6.33 }, "B": { "tokens_total": 53342, "tool_calls": 7, "cost_usd": 0.00137, "wall_s": 6.38 } },
+    "t4": { "A": { "tokens_total": 63221, "tool_calls": 9, "cost_usd": 0.00162, "wall_s": 5.40 }, "B": { "tokens_total": 55213, "tool_calls": 7, "cost_usd": 0.00127, "wall_s": 5.17 } },
+    "t5": { "A": { "tokens_total": 162103, "tool_calls": 8, "cost_usd": 0.00591, "wall_s": 8.72 }, "B": { "tokens_total": 119629, "tool_calls": 6, "cost_usd": 0.00572, "wall_s": 6.98 } }
+  },
+  "aggregate_medians": {
+    "A": { "tool_calls": 32, "tokens_input": 80877, "tokens_output": 2882, "tokens_reasoning": 640, "tokens_cache_read": 386892, "tokens_cache_write": 0, "tokens_total": 494714, "cost_usd": 0.01553, "wall_s": 33.72 },
+    "B": { "tool_calls": 28, "tokens_input": 74973, "tokens_output": 2542, "tokens_reasoning": 564, "tokens_cache_read": 320576, "tokens_cache_write": 0, "tokens_total": 397910, "cost_usd": 0.01408, "wall_s": 29.41 }
+  },
+  "change_percent": {
+    "tool_calls": { "median_sum": -12.5, "total_sum": -15.8 },
+    "tokens_input": { "median_sum": -7.3, "total_sum": -26.7 },
+    "tokens_output": { "median_sum": -11.8, "total_sum": -10.7 },
+    "tokens_reasoning": { "median_sum": -11.9, "total_sum": -8.2 },
+    "tokens_cache_read": { "median_sum": -17.1, "total_sum": -17.5 },
+    "tokens_total": { "median_sum": -19.6, "total_sum": -19.3 },
+    "cost_usd": { "median_sum": -9.4, "total_sum": -24.0 },
+    "wall_s": { "median_sum": -12.8, "total_sum": -10.9 }
+  },
+  "headline": {
+    "runs": 30,
+    "correct": 30,
+    "token_reduction_percent": 19.6,
+    "recorded_cost_reduction_percent": 9.4,
+    "wall_time_reduction_percent": 12.8,
+    "tool_calls_reduction_percent": 12.5,
+    "aggregation": "sums of per-task medians"
+  },
+  "plugin_overhead": {
+    "decision_hook_ms_total": 39,
+    "decisions": 70,
+    "median_ms_per_run": 2,
+    "max_ms_per_run": 5,
+    "percent_of_median_wall": 0.04,
+    "tool_catalog": "12 -> 8 tools",
+    "telemetry_and_load_overhead": "not separately measured"
+  },
+  "variation_range_over_median_percent": {
+    "tokens_total": { "median": 21.3, "max": 69.9 },
+    "cost_usd": { "median": 20.0, "max": 123.2 },
+    "wall_s": { "median": 22.1, "max": 56.4 },
+    "tool_calls": { "median": 40.2, "max": 75.0 }
+  },
+  "limitations": [
+    "small sample: 5 synthetic tasks x 3 repetitions per arm",
+    "synthetic tasks, not representative of production repositories",
+    "provider/cache nondeterminism; large within-cell variation",
+    "recorded cost is usage metadata, not an invoice",
+    "aggregation sensitivity: median-sum cost -9.4% vs total-sum cost -24.0%",
+    "balanced alternating order, not full randomization or blind",
+    "isolated OpenCode 2.6.7 configs exclude daily global MCP servers and other plugins",
+    "only decision-hook latency measured; telemetry/load overhead not isolated",
+    "relevance was off; this evaluation does not validate relevance savings",
+    "directional evidence, not a conclusive or generalizable savings claim"
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "evaluation": "nexus-auto-pilot",
+  "anonymized": true,
+  "environment": {
+    "hardware": "Apple M5, 24 GB unified memory",
+    "os": "macOS 27.3 (arm64, Darwin 27.3.0)",
+    "harness": "OpenCode 2.6.7",
+    "model": "nexus-fireworks/auto#high",
+    "technologies": ["TypeScript ESM", "Node.js 22", "Zod", "Vitest", "local BM25", "RRF", "JSONL telemetry", "SHA-256 blob store"]
+  },
+  "design": {
+    "tasks": 5,
+    "task_labels": ["t1", "t2", "t3", "t4", "t5"],
+    "configurations": {
+      "A": "native",
+      "B": "decisions enforce (allowPruning true)",
+      "C": "relevance enforce (local BM25)",
+      "D": "decisions + relevance enforce"
+    },
+    "final_cells": 20,
+    "executions": 28,
+    "repeats": "t3 and t5 were repeated after initial failures; final cells use v2",
+    "final_cells_correct": 20,
+    "aggregation": "sum across five final task cells per configuration"
+  },
+  "aggregate": {
+    "A": { "label": "native", "correct": 5, "tokens_total": 386821, "tool_calls": 25, "cost_usd": 0.01548, "wall_s": 39.84 },
+    "B": { "label": "decisions", "correct": 5, "tokens_total": 314278, "tool_calls": 23, "cost_usd": 0.06496, "wall_s": 44.49 },
+    "C": { "label": "relevance", "correct": 5, "tokens_total": 392734, "tool_calls": 30, "cost_usd": 0.01353, "wall_s": 33.83 },
+    "D": { "label": "both", "correct": 5, "tokens_total": 324679, "tool_calls": 30, "cost_usd": 0.15194, "wall_s": 57.47 }
+  },
+  "change_vs_native_percent": {
+    "B": { "tokens_total": -18.8, "tool_calls": -8.0, "wall_s": 11.7, "cost_usd": 319.7 },
+    "C": { "tokens_total": 1.5, "tool_calls": 20.0, "wall_s": -15.1, "cost_usd": -12.6 },
+    "D": { "tokens_total": -16.1, "tool_calls": 20.0, "wall_s": 44.3, "cost_usd": 881.7 }
+  },
+  "headline": {
+    "decisions_token_reduction_percent": 18.8,
+    "relevance_aggregate": "negative: tokens +1.5%, tool calls +20%"
+  },
+  "limitations": [
+    "pilot scale: one final cell per task/configuration after repeats",
+    "five synthetic tasks; not generalizable",
+    "initial failures on t3 (all configurations) and t5 (decisions, relevance, both); repeats corrected them",
+    "recorded cost varied sharply in Kestrel arms; no cost-saving claim is made from this pilot",
+    "provider/cache nondeterminism",
+    "not randomized or blind",
+    "telemetry metadata-only; no remote ranker"
+  ]
+}

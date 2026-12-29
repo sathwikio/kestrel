@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.tgz
+.state*/
+.probe*.jsonl
+probe-project/.opencode/plugins/node_modules/
+coverage/
+.DS_Store
+native-eval-results.json
+pack-check-results.json

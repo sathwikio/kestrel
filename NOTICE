@@ -1,0 +1,5 @@
+Kestrel
+Copyright 2026 Kestrel contributors
+
+This product includes software developed by the OpenCode project (MIT) and uses Zod (MIT).
+No OpenCode source is bundled; @opencode/plugin is an optional peer dependency.
