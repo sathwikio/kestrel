@@ -56,9 +56,9 @@ export default Plugin.define({
           try {
             if (event.status !== "completed") return;
             const summary = toolResultSummary(event.result);
-            const state = stateOf(event.sessionID);
             sessions.incrementUsage(event.sessionID, event.tool);
-            emit({ type: "tool.result", sessionId: event.sessionID, turnId: state.turnId, callId: event.id, tool: event.tool, status: "ok", resultRef: { sha256: summary.sha256, bytes: summary.bytes }, originalTokens: summary.tokens, at: Date.now() });
+            const turnId = sessions.recordCall(event.sessionID, event.id);
+            emit({ type: "tool.result", sessionId: event.sessionID, turnId, callId: event.id, tool: event.tool, status: "ok", resultRef: { sha256: summary.sha256, bytes: summary.bytes }, originalTokens: summary.tokens, at: Date.now() });
           } catch { /* ignore */ }
         }),
       );
@@ -138,16 +138,24 @@ export default Plugin.define({
             const data: any = (event as any).data ?? {};
             const sessionID: string | undefined = data.sessionID;
             if ((event as any).type === "session.execution.started" && sessionID) {
-              emit({ type: "turn.start", sessionId: sessionID, turnId: turn(sessionID), at: Date.now() });
+              const turnId = sessions.beginTurn(sessionID, (event as any).id);
+              emit({ type: "turn.start", sessionId: sessionID, turnId, at: Date.now() });
             } else if ((event as any).type === "session.usage.updated" && sessionID) {
               const tokens = data.tokens;
               const usage = tokens
                 ? { inputTokens: finiteNumber(tokens.input), outputTokens: finiteNumber(tokens.output), cachedTokens: finiteNumber(tokens.cache?.read), reasoningTokens: finiteNumber(tokens.reasoning) }
                 : undefined;
-              emit({ type: "turn.end", sessionId: sessionID, turnId: turn(sessionID), usage, ...(finiteNumber(data.cost) !== undefined ? { costUsd: data.cost } : {}), usageScope: "session_cumulative", at: Date.now() });
+              // Cumulative session snapshot: keep it for the turn boundary, never emit per update.
+              sessions.recordUsage(sessionID, usage, finiteNumber(data.cost));
+            } else if (((event as any).type === "session.execution.succeeded" || (event as any).type === "session.execution.failed" || (event as any).type === "session.execution.interrupted") && sessionID) {
+              const end = sessions.endTurn(sessionID);
+              if (!end.duplicate) {
+                emit({ type: "turn.end", sessionId: sessionID, turnId: end.turnId, usage: end.usage, ...(end.costUsd !== undefined ? { costUsd: end.costUsd } : {}), usageScope: "session_cumulative", at: Date.now() });
+              }
             } else if ((event as any).type === "session.tool.called" && sessionID) {
               const input = JSON.stringify(data.input ?? {});
-              emit({ type: "tool.call", sessionId: sessionID, turnId: turn(sessionID), callId: data.id, tool: data.name, inputRef: { sha256: sha256(input), bytes: Buffer.byteLength(input) }, at: Date.now() });
+              const turnId = sessions.recordCall(sessionID, data.id);
+              emit({ type: "tool.call", sessionId: sessionID, turnId, callId: data.id, tool: data.name, inputRef: { sha256: sha256(input), bytes: Buffer.byteLength(input) }, at: Date.now() });
             }
           } catch { /* ignore one event */ }
         }

@@ -7,7 +7,7 @@ import { LocalBm25LineRanker } from "../core/bm25.js";
 import { MemorySink, LocalJsonlSink, TelemetryModule } from "../core/telemetry.js";
 import { ProvenanceStore, RelevanceEngine } from "../core/relevance.js";
 import { ModuleSupervisor } from "../core/supervisor.js";
-import type { KestrelEvent, TelemetrySink } from "../core/types.js";
+import type { KestrelEvent, TelemetrySink, Usage } from "../core/types.js";
 import { estimateTokens, installationId as makeInstallationId, sha256 } from "../core/util.js";
 
 export interface RuntimeHandle {
@@ -177,10 +177,16 @@ function installationIdFor(config: KestrelConfig): string {
 
 export interface SessionState {
   turnId: string;
+  turn: number;
+  active: boolean;
   task: string;
   usage: Map<string, number>;
   rejected: Set<string>;
   restores: number;
+  lastUsage?: Usage;
+  lastCostUsd?: number;
+  ended: Set<string>;
+  calls: Map<string, string>;
 }
 
 export class SessionRegistry {
@@ -188,10 +194,43 @@ export class SessionRegistry {
   get(sessionId: string): SessionState {
     let state = this.#sessions.get(sessionId);
     if (!state) {
-      state = { turnId: "turn-1", task: "", usage: new Map(), rejected: new Set(), restores: 0 };
+      state = { turnId: "turn-1", turn: 0, active: false, task: "", usage: new Map(), rejected: new Set(), restores: 0, ended: new Set(), calls: new Map() };
       this.#sessions.set(sessionId, state);
     }
     return state;
+  }
+  /** Start a turn. A native event id yields a stable, resume-safe identifier. */
+  beginTurn(sessionId: string, eventId?: string): string {
+    const state = this.get(sessionId);
+    state.turn += 1;
+    state.turnId = eventId ? `turn-${sha256(eventId).slice(0, 12)}` : `turn-${state.turn}`;
+    state.active = true;
+    return state.turnId;
+  }
+  recordCall(sessionId: string, callId: string): string {
+    const state = this.get(sessionId);
+    const turnId = state.calls.get(callId) ?? state.turnId;
+    state.calls.set(callId, turnId);
+    return turnId;
+  }
+  turnForCall(sessionId: string, callId: string): string {
+    const state = this.get(sessionId);
+    return state.calls.get(callId) ?? state.turnId;
+  }
+  /** Keep the latest cumulative snapshot; snapshots are never summed here. */
+  recordUsage(sessionId: string, usage?: Usage, costUsd?: number): void {
+    const state = this.get(sessionId);
+    if (usage) state.lastUsage = usage;
+    if (typeof costUsd === "number" && Number.isFinite(costUsd)) state.lastCostUsd = costUsd;
+  }
+  /** Close the current turn once. Repeated native completion events are ignored. */
+  endTurn(sessionId: string): { turnId: string; usage?: Usage; costUsd?: number; duplicate: boolean } {
+    const state = this.get(sessionId);
+    const turnId = state.turnId;
+    const duplicate = state.ended.has(turnId);
+    if (!duplicate) state.ended.add(turnId);
+    state.active = false;
+    return { turnId, usage: state.lastUsage, costUsd: state.lastCostUsd, duplicate };
   }
   setTask(sessionId: string, task: string): void {
     const state = this.get(sessionId);
