@@ -42,3 +42,7 @@ Revocation does not delete data. Previously written `${XDG_STATE_HOME:-~/.local/
 ## Cost and usage fields
 
 `kestrel.cost.usd` stores the finite provider-reported USD value verbatim; it is never rounded before storage and is rounded only by a display layer. A missing cost is omitted, which is different from a provider-reported `0`. Token fields are omitted when the provider did not report them. `session.usage.updated` carries cumulative session totals, so records are tagged `kestrel.usage.scope=session_cumulative`; aggregation keeps the latest value per session instead of summing snapshots (`aggregateUsage`), and `usageDelta` is available when an incremental view is required.
+
+## Turn semantics
+
+A turn begins on `session.execution.started` and ends exactly once on `session.execution.succeeded`, `.failed` or `.interrupted`. The turn identifier is derived from the native event id (`turn-<12 hex>`), so resumed sessions and concurrent sessions do not reuse identifiers. Tool calls are pinned to the turn in which they started; a later result still carries that turn. Subagent sessions use their own session id and registry entry. `session.usage.updated` is cumulative and is stored as the latest snapshot for the current turn; it is emitted only at the matched turn boundary, so repeated updates and duplicate completion events cannot double count usage.
