@@ -4,7 +4,7 @@
 
 Kestrel is a local-first plugin for OpenCode. It records what a session spends, can suggest a smaller tool catalog, and can trim long tool output without summarizing it. Models, providers, permissions and your OpenCode config stay as they are.
 
-Kestrel v0.1.0 is a private release candidate. It is not published to npm.
+Kestrel v0.1.0 is an experimental public release. It is not published to npm.
 
 ## What it does
 
@@ -199,4 +199,4 @@ Model-assisted decisions and optional Whiskers/Spotlight integration are researc
 - [Iteration notes](docs/iterations.md)
 - [Pre-release audit](docs/audit-2026-12-29.md)
 
-Apache-2.0. Private release candidate. Not published to npm.
+Apache-2.0. Experimental release. Not published to npm.

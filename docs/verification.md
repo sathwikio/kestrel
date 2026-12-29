@@ -1,6 +1,6 @@
 # Verification — OpenCode 2.6.7
 
-Evidence captured 2026-12-29. No network export, no publication.
+Evidence captured 2026-12-29. No network export; public v0.1.0 experimental release approved after audit.
 
 ## Runtime capability probe
 

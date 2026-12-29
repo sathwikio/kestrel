@@ -1,6 +1,6 @@
-# Installing Kestrel v0.1.0 (private release)
+# Installing Kestrel v0.1.0 (public experimental release)
 
-Kestrel is not published to npm. Install the verified package from this private repository.
+Kestrel is not published to npm. Install the verified package from this repository.
 
 ## 1. Build the package
 

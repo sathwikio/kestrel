@@ -1,6 +1,6 @@
 # Iteration record
 
-Three iterations, each gated on evidence from the previous one. No publication.
+Three iterations, each gated on evidence from the previous one. Public v0.1.0 experimental release approved after audit.
 
 ## Iteration 1 — control plane, consent, telemetry
 
