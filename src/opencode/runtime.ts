@@ -47,8 +47,10 @@ export interface KestrelStatus {
 
 /** Composition root: no harness imports, used by the OpenCode adapter and by tests/evals. */
 export class KestrelRuntime {
-  readonly config: KestrelConfig;
-  readonly managed: ManagedPolicy;
+  #config: KestrelConfig;
+  #managed: ManagedPolicy;
+  readonly #projectDir?: string;
+  readonly #options?: Record<string, unknown>;
   readonly telemetry: TelemetryModule;
   readonly decisions: DecisionEngine;
   readonly relevance: RelevanceEngine;
@@ -59,12 +61,14 @@ export class KestrelRuntime {
   #disposed = false;
 
   constructor(opts: KestrelRuntimeOptions = {}) {
-    this.paths = configPaths();
+    this.paths = configPaths(opts.projectDir);
+    this.#projectDir = opts.projectDir;
+    this.#options = opts.options;
     const loaded = opts.config
       ? { config: opts.config, managed: opts.managed!, warnings: opts.warnings ?? [], consentRequired: true, telemetryOnly: false, sources: { defaults: true, user: false, project: false, options: false, managed: false } }
-      : loadConfig({ options: opts.options, projectDir: opts.projectDir });
-    this.config = loaded.config;
-    this.managed = loaded.managed;
+      : loadConfig({ options: opts.options, projectDir: opts.projectDir, paths: this.paths });
+    this.#config = loaded.config;
+    this.#managed = loaded.managed;
     this.warnings = loaded.warnings;
     this.store = opts.store ?? new ProvenanceStore(this.config.telemetry.local.dir ? `${this.config.telemetry.local.dir}/blobs` : this.paths.blobDir);
     try { this.store.prune(this.config.relevance.retentionHours); } catch { /* retention is best effort */ }
@@ -87,8 +91,44 @@ export class KestrelRuntime {
     };
   }
 
+  get config(): KestrelConfig {
+    return this.#config;
+  }
+
+  get managed(): ManagedPolicy {
+    return this.#managed;
+  }
+
   get consentRequired(): boolean {
     return !this.config.consent.granted && this.supervisors.telemetry.mode !== "off";
+  }
+
+  /**
+   * Re-read user/project/managed configuration into the active runtime.
+   * Revocation is immediate: telemetry stops, queued writes are closed, and no
+   * module can mutate a session afterwards. Managed policy still wins.
+   */
+  async reload(reason = "config_reload"): Promise<void> {
+    const loaded = loadConfig({ options: this.#options, projectDir: this.#projectDir, paths: this.paths });
+    this.#config = loaded.config;
+    this.#managed = loaded.managed;
+    this.warnings.splice(0, this.warnings.length, ...loaded.warnings);
+
+    const revoked = loaded.consentRequired && !loaded.config.consent.granted;
+    this.relevance.allowStorage = !revoked && loaded.config.consent.originalOutput === true;
+    if (revoked) {
+      this.warnings.push(`consent revoked: all modules and original-output storage stopped (${reason})`);
+      this.supervisors.decisions.forceOff("consent_revoked");
+      this.supervisors.relevance.forceOff("consent_revoked");
+      this.supervisors.telemetry.forceOff("consent_revoked");
+      this.relevance.forceOff();
+      await this.telemetry.disable("consent_revoked");
+      return;
+    }
+    if (loaded.config.telemetry.mode === "off") {
+      this.supervisors.telemetry.forceOff("telemetry_off");
+      await this.telemetry.disable("telemetry_off");
+    }
   }
 
   status(capabilities: Record<string, string> = {}): KestrelStatus {

@@ -11,7 +11,7 @@ export class ModuleSupervisor {
 
   constructor(
     readonly module: ModuleStatus["module"],
-    readonly mode: ModuleMode,
+    public mode: ModuleMode,
     private readonly opts: { circuitAfter?: number; cooldownMs?: number; healthy?: boolean; reason?: string } = {},
   ) {
     this.#state = mode === "off" ? "off" : opts.healthy === false ? "blocked" : mode;
@@ -50,6 +50,13 @@ export class ModuleSupervisor {
 
   setState(state: ModuleState, reason?: string): void {
     this.#state = state;
+    this.#reason = reason;
+  }
+
+  /** Immediate, non-reversible stop used when consent is revoked in an active runtime. */
+  forceOff(reason?: string): void {
+    this.mode = "off";
+    this.#state = "off";
     this.#reason = reason;
   }
 
