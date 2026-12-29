@@ -133,7 +133,7 @@ export class KestrelRuntime {
 
   status(capabilities: Record<string, string> = {}): KestrelStatus {
     return {
-      version: "0.1.0",
+      version: "0.1.1",
       consentRequired: this.consentRequired,
       telemetryOnly: this.config.telemetry.mode !== "off" && this.config.decisions.mode === "off" && this.config.relevance.mode === "off",
       modules: [this.supervisors.telemetry.status(), this.supervisors.decisions.status(), this.supervisors.relevance.status()],

@@ -5,7 +5,7 @@ import { executeKestrelCommand, type CommandInput } from "./commands.js";
 import { estimateTokens, sha256 } from "../core/util.js";
 import type { KestrelEvent } from "../core/types.js";
 
-const VERSION = "0.1.0";
+const VERSION = "0.1.1";
 
 export default Plugin.define({
   id: "kestrel",

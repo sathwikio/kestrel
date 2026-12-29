@@ -1,6 +1,6 @@
 # Verification — OpenCode 2.6.7
 
-Evidence captured 2026-12-29. No network export; public v0.1.0 experimental release approved after audit.
+Evidence captured 2026-12-29. No network export. Public v0.1.0 experimental release approved after audit; v0.1.1 is a reliability update.
 
 ## Runtime capability probe
 
@@ -20,7 +20,7 @@ The five unverified items in the architecture (§4) are therefore treated as fol
 
 ## Automated tests
 
-`npm test` → **65 passed**. Coverage: consent gate and config precedence (user < project < options, managed wins, invalid managed fails closed), secret redaction, metadata telemetry content-freedom, JSONL batching/rotation, BM25 line ranking, packing/neighbours/guards, provenance retention and path traversal rejection, shadow vs enforce, fail-open (missing/timeout/allowlist), cache, decision safety (core/named kept, denied excluded, bounded prior, confidence fail-open, rejection memory), supervisor circuit breaking/isolation, adapter result-shape handling, current-task extraction, the core/harness import boundary, and command payloads/diagnostics (status, consent, revoke, restore, config, invalid actions and delivery failures).
+`npm test` → **78 passed**. Coverage: consent gate and config precedence (user < project < options, managed wins, invalid managed fails closed), secret redaction, metadata telemetry content-freedom, JSONL batching/rotation, BM25 line ranking, packing/neighbours/guards, provenance retention and path traversal rejection, shadow vs enforce, fail-open (missing/timeout/allowlist), cache, decision safety (core/named kept, denied excluded, bounded prior, confidence fail-open, rejection memory), supervisor circuit breaking/isolation, adapter result-shape handling, current-task extraction, the core/harness import boundary, and command payloads/diagnostics (status, consent, revoke, restore, config, invalid actions and delivery failures), active-runtime revocation, cost/usage precision and turn correlation.
 
 ## Offline replay evaluation
 
@@ -56,7 +56,7 @@ The downstream probe is a second plugin (`zzz-probe.ts`) registered after Kestre
 
 `node scripts/pack-check.mjs` → local `pack-check-results.json` (generated, not tracked) — **13/13 checks passed**
 
-- `npm pack` produces `kestrel-opencode-0.1.0.tgz`.
+- `npm pack` produces `kestrel-opencode-0.1.1.tgz`.
 - Tarball includes `dist/core`, `dist/opencode`, README, LICENSE, NOTICE, docs; no `node_modules`.
 - Clean install of the tarball succeeds with the repository's `@opencode/plugin@2.6.7` peer linked; clean uninstall removes the package and leaves `opencode.json` byte-identical.
 - Both exports import from the installed package; plugin id is `kestrel`.

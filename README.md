@@ -4,7 +4,7 @@
 
 Kestrel is a local-first plugin for OpenCode. It records what a session spends, can suggest a smaller tool catalog, and can trim long tool output without summarizing it. Models, providers, permissions and your OpenCode config stay as they are.
 
-Kestrel v0.1.0 is an experimental public release. It is not published to npm.
+Kestrel v0.1.1 is an experimental public release. It is not published to npm. See the [v0.1.1 release notes](docs/releases/v0.1.1.md).
 
 ## What it does
 
@@ -34,7 +34,7 @@ flowchart LR
   R --> Marker[Elision marker]
 ```
 
-The adapter registers hooks in a fixed order: telemetry, then decisions, then relevance. It never registers permission, provider or model transforms. Only two points can change session behavior: the tool catalog and a long tool result. See [implementation notes](docs/iterations.md#implementation-notes-v010).
+The adapter registers hooks in a fixed order: telemetry, then decisions, then relevance. It never registers permission, provider or model transforms. Only two points can change session behavior: the tool catalog and a long tool result. See [implementation notes](docs/iterations.md#implementation-notes-v011).
 
 ## Module behavior
 
@@ -125,7 +125,7 @@ In the target project, create `.opencode/plugins/package.json`:
   "private": true,
   "type": "module",
   "dependencies": {
-    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.1.0.tgz",
+    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.1.1.tgz",
     "@opencode/plugin": "2.6.7"
   }
 }
@@ -189,7 +189,7 @@ No provider, model, permission or `opencode.json` entry is changed by install or
 
 ## Future research
 
-Model-assisted decisions and optional Whiskers/Spotlight integration are research directions only. Neither is an implemented feature of v0.1.0. Decisions are deterministic BM25 and RRF. Relevance uses local BM25 only, with no network ranker.
+Model-assisted decisions and optional Whiskers/Spotlight integration are research directions only. Neither is an implemented feature of v0.1.1. Decisions are deterministic BM25 and RRF. Relevance uses local BM25 only, with no network ranker.
 
 ## Docs
 

@@ -1,4 +1,4 @@
-# Installing Kestrel v0.1.0 (public experimental release)
+# Installing Kestrel v0.1.1 (public experimental release)
 
 Kestrel is not published to npm. Install the verified package from this repository.
 
@@ -9,8 +9,8 @@ git clone https://github.com/sathwikio/kestrel.git
 cd kestrel
 npm ci
 npm run build
-npm test                 # optional: 65 local checks
-npm pack                 # produces kestrel-opencode-0.1.0.tgz
+npm test                 # optional: 78 local checks
+npm pack                 # produces kestrel-opencode-0.1.1.tgz
 ```
 
 ## 2. Add it to an OpenCode project
@@ -23,7 +23,7 @@ Create `.opencode/plugins/package.json` in the target project:
   "private": true,
   "type": "module",
   "dependencies": {
-    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.1.0.tgz",
+    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.1.1.tgz",
     "@opencode/plugin": "2.6.7"
   }
 }
