@@ -21,6 +21,10 @@ function putFinite(attrs: Record<string, string | number | boolean | null>, key:
 export function toRecord(event: DeepReadonly<KestrelEvent>, installationId: string): TelemetryRecord {
   const base = { v: 1 as const, ts: event.at, type: event.type, installationId };
   const attrs: Record<string, string | number | boolean | null> = {};
+  // Every turn-scoped record carries the turn identifier so tool calls, results,
+  // model requests and usage can be correlated without prompt or tool content.
+  const turnId = (event as { turnId?: string }).turnId;
+  if (turnId && event.type !== "turn.start") attrs["kestrel.turn.id"] = turnId;
   switch (event.type) {
     case "turn.start":
       attrs["kestrel.turn.id"] = event.turnId;

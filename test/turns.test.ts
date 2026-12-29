@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SessionRegistry } from "../src/opencode/runtime.js";
+import { toRecord } from "../src/core/index.js";
+import type { KestrelEvent } from "../src/core/types.js";
 
 describe("turn tracking and event correlation", () => {
   it("advances turns and gives resume-safe identifiers", () => {
@@ -48,5 +50,22 @@ describe("turn tracking and event correlation", () => {
     const resumed = r.beginTurn("s", "b");
     expect(resumed).not.toBe(first);
     expect(r.endTurn("s").duplicate).toBe(false);
+  });
+});
+
+describe("turn identifiers in telemetry records", () => {
+  it("tags every turn-scoped record with the same turn id", () => {
+    const id = "00000000-0000-4000-8000-000000000000";
+    const events: KestrelEvent[] = [
+      { type: "model.request", sessionId: "s", turnId: "turn-abc", model: { providerID: "p", modelID: "m" }, kind: "primary", tools: 1, tokensEstimated: 1, at: 1 },
+      { type: "tool.call", sessionId: "s", turnId: "turn-abc", callId: "c", tool: "shell", inputRef: { sha256: "a".repeat(64), bytes: 1 }, at: 1 },
+      { type: "tool.result", sessionId: "s", turnId: "turn-abc", callId: "c", tool: "shell", status: "ok", resultRef: { sha256: "b".repeat(64), bytes: 1 }, originalTokens: 1, at: 1 },
+      { type: "turn.end", sessionId: "s", turnId: "turn-abc", usage: { inputTokens: 1 }, at: 1 },
+    ];
+    for (const event of events) {
+      const record = toRecord(event, id);
+      expect(record.attributes["kestrel.turn.id"]).toBe("turn-abc");
+      expect(JSON.stringify(record)).not.toContain("sessionId");
+    }
   });
 });
