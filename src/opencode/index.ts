@@ -140,7 +140,11 @@ export default Plugin.define({
             if ((event as any).type === "session.execution.started" && sessionID) {
               emit({ type: "turn.start", sessionId: sessionID, turnId: turn(sessionID), at: Date.now() });
             } else if ((event as any).type === "session.usage.updated" && sessionID) {
-              emit({ type: "turn.end", sessionId: sessionID, turnId: turn(sessionID), usage: { inputTokens: data.tokens?.input ?? 0, outputTokens: data.tokens?.output ?? 0, cachedTokens: data.tokens?.cache?.read ?? 0, reasoningTokens: data.tokens?.reasoning ?? 0 }, costUsd: data.cost, at: Date.now() });
+              const tokens = data.tokens;
+              const usage = tokens
+                ? { inputTokens: finiteNumber(tokens.input), outputTokens: finiteNumber(tokens.output), cachedTokens: finiteNumber(tokens.cache?.read), reasoningTokens: finiteNumber(tokens.reasoning) }
+                : undefined;
+              emit({ type: "turn.end", sessionId: sessionID, turnId: turn(sessionID), usage, ...(finiteNumber(data.cost) !== undefined ? { costUsd: data.cost } : {}), usageScope: "session_cumulative", at: Date.now() });
             } else if ((event as any).type === "session.tool.called" && sessionID) {
               const input = JSON.stringify(data.input ?? {});
               emit({ type: "tool.call", sessionId: sessionID, turnId: turn(sessionID), callId: data.id, tool: data.name, inputRef: { sha256: sha256(input), bytes: Buffer.byteLength(input) }, at: Date.now() });
@@ -190,6 +194,10 @@ export default Plugin.define({
     };
   },
 });
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
 
 function namedToolsSafe(tools: ReturnType<typeof toolSpecs>, task: string): string[] {
   const lower = task.toLowerCase();

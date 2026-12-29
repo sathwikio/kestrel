@@ -1,10 +1,20 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { DeepReadonly, KestrelEvent, ModuleState, TelemetryRecord, TelemetrySink } from "./types.js";
+import type { DeepReadonly, KestrelEvent, ModuleState, TelemetryRecord, TelemetrySink, Usage } from "./types.js";
 import { sha256 } from "./util.js";
 
 function num(value: number | undefined): number {
   return typeof value === "number" && Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
+}
+
+/** Preserve finite provider values exactly; never turn missing into zero. */
+function finite(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+function putFinite(attrs: Record<string, string | number | boolean | null>, key: string, value: number | undefined): void {
+  const n = finite(value);
+  if (n !== undefined) attrs[key] = n;
 }
 
 /** Convert a normalized event into a metadata-only record. No prompt/tool text ever enters. */
@@ -43,10 +53,14 @@ export function toRecord(event: DeepReadonly<KestrelEvent>, installationId: stri
       break;
     case "turn.end":
       attrs["session.id"] = sha256(event.sessionId).slice(0, 16);
-      attrs["gen_ai.usage.input_tokens"] = event.usage.inputTokens;
-      attrs["gen_ai.usage.output_tokens"] = event.usage.outputTokens;
-      attrs["gen_ai.usage.cached_tokens"] = event.usage.cachedTokens ?? 0;
-      attrs["kestrel.cost.usd"] = num(event.costUsd);
+      if (event.usage) {
+        putFinite(attrs, "gen_ai.usage.input_tokens", event.usage.inputTokens);
+        putFinite(attrs, "gen_ai.usage.output_tokens", event.usage.outputTokens);
+        putFinite(attrs, "gen_ai.usage.cached_tokens", event.usage.cachedTokens);
+        putFinite(attrs, "gen_ai.usage.reasoning_tokens", event.usage.reasoningTokens);
+      }
+      putFinite(attrs, "kestrel.cost.usd", event.costUsd);
+      attrs["kestrel.usage.scope"] = event.usageScope ?? "session_cumulative";
       break;
     case "decision":
       attrs["session.id"] = sha256(event.sessionId).slice(0, 16);
@@ -279,4 +293,35 @@ export function readTelemetryFile(path: string): TelemetryRecord[] {
 export function resetTelemetryFile(path: string): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "");
+}
+
+/** Delta between two cumulative snapshots for one session. Missing fields stay missing. */
+export function usageDelta(previous: Usage | undefined, current: Usage): Usage {
+  const diff = (a?: number, b?: number) => (a === undefined || b === undefined ? undefined : Math.max(0, b - a));
+  return {
+    inputTokens: diff(previous?.inputTokens, current.inputTokens),
+    outputTokens: diff(previous?.outputTokens, current.outputTokens),
+    cachedTokens: diff(previous?.cachedTokens, current.cachedTokens),
+    reasoningTokens: diff(previous?.reasoningTokens, current.reasoningTokens),
+  };
+}
+
+/**
+ * Aggregate cumulative session snapshots without double counting: keep the
+ * latest (highest) value per field for each session. Never sum snapshots.
+ */
+export function aggregateUsage(events: readonly { sessionId: string; usage?: Usage }[]): Map<string, Usage> {
+  const out = new Map<string, Usage>();
+  for (const event of events) {
+    if (!event.usage) continue;
+    const previous = out.get(event.sessionId) ?? {};
+    const peak = (a?: number, b?: number) => (b === undefined ? a : a === undefined ? b : Math.max(a, b));
+    out.set(event.sessionId, {
+      inputTokens: peak(previous.inputTokens, event.usage.inputTokens),
+      outputTokens: peak(previous.outputTokens, event.usage.outputTokens),
+      cachedTokens: peak(previous.cachedTokens, event.usage.cachedTokens),
+      reasoningTokens: peak(previous.reasoningTokens, event.usage.reasoningTokens),
+    });
+  }
+  return out;
 }
