@@ -1,6 +1,6 @@
 # Iteration record
 
-Three iterations, each gated on evidence from the previous one. Public v0.1.0 experimental release approved after audit.
+Three iterations, each gated on evidence from the previous one. Public v0.1.0 experimental release approved after audit. v0.1.1 is a reliability update for the Phase 1 fixes.
 
 ## Iteration 1 — control plane, consent, telemetry
 
@@ -25,6 +25,15 @@ Evidence: native enforce scenario (downstream probe sees marker, result shrank, 
 ## Deliberate non-goals
 
 V1 adapter, OTLP/Langfuse export, remote Spotlight ranker, embeddings, model routing, permission enforcement, redacted/full capture, GUI/SaaS. These are documented in README and `docs/verification.md`.
+
+## Implementation notes (v0.1.1)
+
+Reliability update for consent revocation, telemetry precision and turn tracking. No config schema change and no new feature surface.
+
+- `/kestrel revoke` reloads user, project, plugin-option and managed configuration into the active runtime, closes the telemetry sink, forces modules off and disables original-output storage. Managed policy and project precedence still win; prior telemetry and blobs are retained.
+- Costs are stored as exact finite USD values; missing values are omitted and distinct from zero. `session.usage.updated` is cumulative, tagged `kestrel.usage.scope=session_cumulative`; aggregation keeps the latest snapshot per session.
+- Turns use resume-safe event-hash ids. Tool calls/results are pinned to their starting turn, `turn.end` is emitted once per completed execution, and every turn-scoped record carries `kestrel.turn.id`.
+- Native OpenCode 2.6.7 verification covers one plugin instance, multi-turn/concurrent correlation, active revocation, exact costs and non-double-counted usage.
 
 ## Implementation notes (v0.1.0)
 
