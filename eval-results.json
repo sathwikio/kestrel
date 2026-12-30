@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-29T21:05:58.220Z",
+  "generatedAt": "2026-12-30T05:28:55.713Z",
   "ranker": "local-bm25",
   "cases": 12,
-  "meanTokenReduction": 0.5101,
-  "minTokenReduction": 0.4869,
+  "meanTokenReduction": 0.6015,
+  "minTokenReduction": 0.6,
   "meanNeededLineRecall": 1,
-  "p95Ms": 1.586,
+  "p95Ms": 2,
   "failures": 0,
   "gates": {
     "tokenReductionAtLeast20pct": true,
@@ -19,11 +19,11 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5156585156585156,
-      "ratio": 0.48434148434148433,
+      "tokenReduction": 0.601029601029601,
+      "ratio": 0.398970398970399,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 1.586,
+      "rankMs": 1.751,
       "engineMs": 2
     },
     {
@@ -31,11 +31,11 @@
       "lines": 260,
       "needed": 7,
       "neededAboveThreshold": 7,
-      "tokenReduction": 0.5079775765416128,
-      "ratio": 0.49202242345838726,
+      "tokenReduction": 0.6024148339801638,
+      "ratio": 0.3975851660198361,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.834,
+      "rankMs": 0.927,
       "engineMs": 1
     },
     {
@@ -43,11 +43,11 @@
       "lines": 260,
       "needed": 7,
       "neededAboveThreshold": 7,
-      "tokenReduction": 0.5086281276962898,
-      "ratio": 0.4913718723037101,
+      "tokenReduction": 0.6009490940465919,
+      "ratio": 0.3990509059534081,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.853,
+      "rankMs": 1.238,
       "engineMs": 1
     },
     {
@@ -55,23 +55,23 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5156719622155432,
-      "ratio": 0.4843280377844568,
+      "tokenReduction": 0.6028338342636325,
+      "ratio": 0.39716616573636754,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 1.017,
-      "engineMs": 0
+      "rankMs": 1.331,
+      "engineMs": 2
     },
     {
       "case": 4,
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.48690425075139543,
-      "ratio": 0.5130957492486046,
+      "tokenReduction": 0.6011163589523401,
+      "ratio": 0.39888364104765994,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.885,
+      "rankMs": 0.937,
       "engineMs": 1
     },
     {
@@ -79,35 +79,35 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.4965635738831615,
-      "ratio": 0.5034364261168385,
+      "tokenReduction": 0.6018041237113403,
+      "ratio": 0.39819587628865977,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.763,
-      "engineMs": 1
+      "rankMs": 0.762,
+      "engineMs": 2
     },
     {
       "case": 6,
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5156719622155432,
-      "ratio": 0.4843280377844568,
+      "tokenReduction": 0.6028338342636325,
+      "ratio": 0.39716616573636754,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.562,
-      "engineMs": 0
+      "rankMs": 0.63,
+      "engineMs": 1
     },
     {
       "case": 7,
       "lines": 260,
       "needed": 7,
       "neededAboveThreshold": 7,
-      "tokenReduction": 0.5385942216472617,
-      "ratio": 0.46140577835273827,
+      "tokenReduction": 0.6015523932729625,
+      "ratio": 0.3984476067270375,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.683,
+      "rankMs": 0.651,
       "engineMs": 1
     },
     {
@@ -115,11 +115,11 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5066495066495067,
-      "ratio": 0.49335049335049336,
+      "tokenReduction": 0.6001716001716002,
+      "ratio": 0.39982839982839985,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.481,
+      "rankMs": 0.495,
       "engineMs": 1
     },
     {
@@ -127,11 +127,11 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5060137457044673,
-      "ratio": 0.49398625429553267,
+      "tokenReduction": 0.6018041237113403,
+      "ratio": 0.39819587628865977,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.484,
+      "rankMs": 0.5,
       "engineMs": 1
     },
     {
@@ -139,23 +139,23 @@
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.5349635349635349,
-      "ratio": 0.46503646503646506,
+      "tokenReduction": 0.6014586014586014,
+      "ratio": 0.39854139854139853,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.486,
-      "engineMs": 1
+      "rankMs": 0.634,
+      "engineMs": 0
     },
     {
       "case": 11,
       "lines": 260,
       "needed": 8,
       "neededAboveThreshold": 8,
-      "tokenReduction": 0.4875536480686695,
-      "ratio": 0.5124463519313305,
+      "tokenReduction": 0.6,
+      "ratio": 0.4,
       "fallback": false,
       "cacheHit": false,
-      "rankMs": 0.486,
+      "rankMs": 0.505,
       "engineMs": 1
     }
   ]

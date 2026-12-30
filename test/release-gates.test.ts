@@ -306,6 +306,33 @@ describe("GATE 3 — zero mutations in shadow mode", () => {
     expect(rs.some((r) => r.type === "decision" && r.attributes["kestrel.decision.shadow"] === true)).toBe(true);
   });
 
+  it("records shadow eligibility, proposed savings, skip reasons and estimated cost without mutation", async () => {
+    const run = await start({ relevance: { mode: "shadow", tools: ["shell"], minTokens: 50, minLines: 20, targetRatio: 0.4, maxRatio: 0.6 } });
+    await run.h.invokeSession("context", contextEvent());
+    const okEvent = resultEvent();
+    const before = structuredClone(okEvent);
+    await run.h.invokeTool("execute.after", okEvent);
+    expect(okEvent).toEqual(before);
+    const skipped = { ...resultEvent(), tool: "read_file", id: "call_2" };
+    await run.h.invokeTool("execute.after", skipped);
+    await run.dispose();
+    const rel = records(run.state).filter((r) => r.type === "relevance");
+    expect(rel).toHaveLength(2);
+    expect(rel[0].attributes["kestrel.relevance.eligible"]).toBe(true);
+    expect(rel[0].attributes["kestrel.relevance.proposed_saved_tokens"]).toBeGreaterThan(0);
+    expect(rel[0].attributes["kestrel.relevance.estimated_cost_usd"]).toBe(0);
+    expect(rel[0].attributes["kestrel.relevance.modeled_cost_usd"]).toBe(0);
+    expect(rel[0].attributes["kestrel.relevance.attempted_cost_usd"]).toBe(0);
+    expect(rel[0].attributes["kestrel.relevance.actual_cost_usd"]).toBe(0);
+    expect(rel[0].attributes["kestrel.relevance.kept_tokens"]).toBeLessThanOrEqual(rel[0].attributes["kestrel.relevance.token_budget"] as number);
+    expect(rel[0].attributes["kestrel.relevance.skip_reason"]).toBeUndefined();
+    expect(rel[1].attributes["kestrel.relevance.eligible"]).toBe(false);
+    expect(rel[1].attributes["kestrel.relevance.skip_reason"]).toBe("tool_not_enabled");
+    expect(rel[1].attributes["kestrel.relevance.proposed_saved_tokens"]).toBe(0);
+    expect(rel[1].attributes["kestrel.relevance.actual_cost_usd"]).toBe(0);
+    expect(blobs(run.state)).toHaveLength(0);
+  });
+
   it("enforce without allowPruning is advisory and does not prune", async () => {
     const run = await start({ decisions: { mode: "enforce", allowPruning: false, maxTools: 4, confidenceThreshold: 0.001 } });
     const event = contextEvent();

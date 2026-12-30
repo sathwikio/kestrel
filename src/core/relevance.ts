@@ -147,12 +147,20 @@ export interface GateResult {
   lines: string[];
 }
 
+export function normalizeLines(text: string): string[] {
+  if (text === "") return [];
+  const lines = String(text).split("\n");
+  while (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  return lines;
+}
+
 export function gate(input: GateInput): GateResult {
-  const lines = input.text.split("\n");
+  const lines = normalizeLines(input.text);
+  const normalizedText = lines.join("\n");
   if (!input.config.tools.includes(input.tool)) return { eligible: false, reason: "tool_not_enabled", lines };
   if (isCompressed(input.text)) return { eligible: false, reason: "already_compressed", lines };
   if (lines.length < input.config.minLines) return { eligible: false, reason: "too_few_lines", lines };
-  if (estimateTokens(input.text) < input.config.minTokens) return { eligible: false, reason: "too_few_tokens", lines };
+  if (estimateTokens(normalizedText) < input.config.minTokens) return { eligible: false, reason: "too_few_tokens", lines };
   if (lines.length > input.config.maxInputLines) return { eligible: false, reason: "input_cap_head_tail_fallback", lines };
   const head = lines.slice(0, 40).join("\n");
   if (/^(?:Traceback \(most recent call last\)|.*\b(?:Error|Exception|FAILED)\b:)/m.test(head) && lines.length < 20) {
@@ -164,11 +172,236 @@ export function gate(input: GateInput): GateResult {
   return { eligible: true, reason: "eligible", lines };
 }
 
+const STRUCTURAL_LINE_RE = /^(?:\s*(?:import|export|function|class|def|return|assert)\b|diff --git|index [0-9a-f]{7,}|@@|\+\+\+|---|Traceback|File "|(?:\s+)?(?:File "|at\s+\S)|Error:|Exception:|AssertionError|FAILED|not ok|panic:|fatal:|\s*(?:ERROR|FATAL|CRITICAL|WARN(?:ING)?)\b)/i;
+const COMMAND_STATUS_LINE_RE = /^(?:exit[ _]?(?:code|status)\s*[:=]|stdout\s*:|stderr\s*:)/i;
+
+/** Lines that must survive deterministic packing regardless of ranker score. */
+export function protectedLineIndices(lines: readonly string[], headTailGuard = 5): number[] {
+  const keep = new Set<number>();
+  const n = lines.length;
+  for (let i = 0; i < Math.min(headTailGuard, n); i++) keep.add(i);
+  for (let i = Math.max(0, n - headTailGuard); i < n; i++) keep.add(i);
+  for (let i = 0; i < n; i++) {
+    if (COMMAND_STATUS_LINE_RE.test(lines[i]!) || STRUCTURAL_LINE_RE.test(lines[i]!)) keep.add(i);
+  }
+  return [...keep].sort((a, b) => a - b);
+}
+
+export interface TokenPackResult extends PackResult {
+  protectedIndices: number[];
+  tokenBudget: number;
+  protectedBudgetExceeded: boolean;
+}
+
+function renderPackedLines(lines: readonly string[], keptIndices: readonly number[]): string {
+  if (lines.length === 0 || keptIndices.length === 0) return "";
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const index of keptIndices) {
+    if (index > cursor) parts.push(elision(cursor, index, lines.slice(cursor, index).join("\n").length));
+    parts.push(lines[index]!);
+    cursor = index + 1;
+  }
+  if (cursor < lines.length) parts.push(elision(cursor, lines.length, lines.slice(cursor).join("\n").length));
+  return parts.join("\n");
+}
+
+function charsToTokens(chars: number): number {
+  return chars === 0 ? 0 : Math.max(1, Math.ceil(chars / 4));
+}
+
+function gapChars(prefix: readonly number[], from: number, to: number): number {
+  if (to <= from) return 0;
+  return prefix[to]! - prefix[from]! + Math.max(0, to - from - 1);
+}
+
+function gapMarkerLength(prefix: readonly number[], from: number, to: number): number {
+  if (to <= from) return 0;
+  return elision(from, to, gapChars(prefix, from, to)).length;
+}
+
+function renderedChars(prefix: readonly number[], keptIndices: readonly number[], n: number): number {
+  if (keptIndices.length === 0) return 0;
+  let chars = 0;
+  let parts = 0;
+  let cursor = 0;
+  for (const index of keptIndices) {
+    if (index > cursor) { chars += gapMarkerLength(prefix, cursor, index); parts++; }
+    chars += prefix[index + 1]! - prefix[index]!;
+    parts++;
+    cursor = index + 1;
+  }
+  if (cursor < n) { chars += gapMarkerLength(prefix, cursor, n); parts++; }
+  if (parts > 1) chars += parts - 1;
+  return chars;
+}
+
+function neighbourAdjustedScores(scores: readonly number[], neighbour: number, n: number): number[] {
+  const base = Array.from({ length: n }, (_, i) => (Number.isFinite(scores[i]) ? scores[i]! : 0));
+  if (neighbour <= 0) return base;
+  return base.map((score, i) => {
+    let bestNeighbour = 0;
+    for (let d = 1; d <= neighbour; d++) {
+      if (i - d >= 0) bestNeighbour = Math.max(bestNeighbour, base[i - d]!);
+      if (i + d < n) bestNeighbour = Math.max(bestNeighbour, base[i + d]!);
+    }
+    return score + 0.25 * bestNeighbour;
+  });
+}
+
+class FenwickSet {
+  readonly #tree: Int32Array;
+  constructor(readonly size: number) { this.#tree = new Int32Array(size + 1); }
+  add(index: number, delta: number): void {
+    for (let i = index + 1; i <= this.size; i += i & -i) this.#tree[i]! += delta;
+  }
+  /** Number of selected indices strictly less than `index`. */
+  sum(index: number): number {
+    let total = 0;
+    for (let i = index; i > 0; i -= i & -i) total += this.#tree[i]!;
+    return total;
+  }
+  /** Zero-based index of the k-th selected element (k is 1-based). */
+  kth(k: number): number {
+    let idx = 0;
+    let step = 1;
+    while ((step << 1) <= this.size) step <<= 1;
+    for (; step > 0; step >>= 1) {
+      const next = idx + step;
+      if (next <= this.size && this.#tree[next]! < k) {
+        idx = next;
+        k -= this.#tree[next]!;
+      }
+    }
+    return idx;
+  }
+}
+
+/**
+ * Shadow-only deterministic token-budget packer.
+ * Budgets are measured on the rendered proposal, including newline separators
+ * and pending elision markers. Protected lines are always included. Selection
+ * is greedy by effective score (with optional neighbour preference), checking
+ * the exact rendered token cost of every addition. `minKeep` raises the cap up
+ * to `maxRatio` when needed, mirroring legacy minimum-line intent.
+ */
+export function packLinesByTokenBudget(opts: {
+  lines: readonly string[];
+  scores: readonly number[];
+  targetRatio: number;
+  maxRatio: number;
+  minKeep: number;
+  neighbour: number;
+  headTailGuard: number;
+}): TokenPackResult {
+  const lines = opts.lines.length === 0 ? [] : normalizeLines(opts.lines.join("\n"));
+  const n = lines.length;
+  if (n === 0) return { text: "", keptLines: 0, keptIndices: [], keepBudget: 0, protectedIndices: [], tokenBudget: 0, protectedBudgetExceeded: false };
+
+  const originalTokens = estimateTokens(lines.join("\n"));
+  const protectedIndices = protectedLineIndices(lines, opts.headTailGuard);
+  const protectedSet = new Set(protectedIndices);
+  const protectedText = renderPackedLines(lines, protectedIndices);
+  const protectedTokens = estimateTokens(protectedText);
+  const maxRatioBudget = Math.floor(originalTokens * opts.maxRatio);
+  const targetBudget = Math.floor(originalTokens * opts.targetRatio);
+  const protectedBudgetExceeded = protectedTokens > maxRatioBudget;
+  if (protectedBudgetExceeded) {
+    return {
+      text: protectedText,
+      keptLines: protectedIndices.length,
+      keptIndices: protectedIndices,
+      keepBudget: protectedIndices.length,
+      protectedIndices,
+      tokenBudget: maxRatioBudget,
+      protectedBudgetExceeded: true,
+    };
+  }
+
+  let tokenBudget = clamp(targetBudget, protectedTokens, Math.max(protectedTokens, maxRatioBudget));
+  const lineLengths = lines.map((line) => line.length);
+  const prefix = new Array<number>(n + 1).fill(0);
+  for (let i = 0; i < n; i++) prefix[i + 1] = prefix[i]! + lineLengths[i]!;
+  const scores = neighbourAdjustedScores(opts.scores, opts.neighbour, n);
+  const candidates = lines
+    .map((_, i) => i)
+    .filter((i) => !protectedSet.has(i))
+    .sort((a, b) => (scores[b] ?? 0) - (scores[a] ?? 0) || a - b);
+  const selected = new Uint8Array(n);
+  const fenwick = new FenwickSet(n);
+  for (const index of protectedIndices) {
+    selected[index] = 1;
+    fenwick.add(index, 1);
+  }
+  let selectedCount = protectedIndices.length;
+  let currentChars = renderedChars(prefix, protectedIndices, n);
+
+  const trialChars = (index: number): number => {
+    const lineChars = lineLengths[index]!;
+    const totalSelected = fenwick.sum(n);
+    if (totalSelected === 0) {
+      let chars = lineChars;
+      let parts = 1;
+      if (index > 0) { chars += gapMarkerLength(prefix, 0, index); parts++; }
+      if (index + 1 < n) { chars += gapMarkerLength(prefix, index + 1, n); parts++; }
+      if (parts > 1) chars += parts - 1;
+      return chars;
+    }
+    const before = fenwick.sum(index);
+    const prev = before > 0 ? fenwick.kth(before) : -1;
+    const next = before < totalSelected ? fenwick.kth(before + 1) : n;
+    const oldGap = next > prev + 1;
+    const oldMarker = oldGap ? gapMarkerLength(prefix, prev + 1, next) : 0;
+    const leftGap = index > prev + 1;
+    const rightGap = next > index + 1;
+    const leftMarker = leftGap ? gapMarkerLength(prefix, prev + 1, index) : 0;
+    const rightMarker = rightGap ? gapMarkerLength(prefix, index + 1, next) : 0;
+    const partsDelta = 1 + (leftGap ? 1 : 0) + (rightGap ? 1 : 0) - (oldGap ? 1 : 0);
+    return currentChars + lineChars + leftMarker + rightMarker - oldMarker + partsDelta;
+  };
+
+  const addIfFits = (index: number, budget: number): boolean => {
+    const chars = trialChars(index);
+    if (charsToTokens(chars) > budget) return false;
+    selected[index] = 1;
+    fenwick.add(index, 1);
+    selectedCount++;
+    currentChars = chars;
+    return true;
+  };
+
+  for (const index of candidates) addIfFits(index, tokenBudget);
+
+  const minKeep = Math.min(opts.minKeep, n);
+  if (selectedCount < minKeep) {
+    for (const index of candidates) {
+      if (selectedCount >= minKeep) break;
+      if (selected[index]) continue;
+      if (addIfFits(index, maxRatioBudget)) tokenBudget = Math.max(tokenBudget, charsToTokens(currentChars));
+    }
+  }
+
+  const keptIndices: number[] = [];
+  for (let i = 0; i < n; i++) if (selected[i]) keptIndices.push(i);
+  const text = renderPackedLines(lines, keptIndices);
+  return {
+    text,
+    keptLines: keptIndices.length,
+    keptIndices,
+    keepBudget: keptIndices.length,
+    protectedIndices,
+    tokenBudget,
+    protectedBudgetExceeded: false,
+  };
+}
+
 export interface RankOutcome {
   scores: readonly number[];
   ranker: string;
   cacheHit: boolean;
   fallback: boolean;
+  /** True only when the ranker invocation was actually attempted. */
+  attempted?: boolean;
   error?: string;
 }
 
@@ -211,10 +444,10 @@ export class RankerCascade {
     const at = req.now ?? Date.now();
     const key = sha256(`${req.rankerId}\u0000${req.task}\u0000${req.source}\u0000${req.items.join("\u0001")}`);
     const hit = this.#cache.get(key);
-    if (hit && at - hit.at < this.cacheTtlMs) return { scores: hit.scores, ranker: req.rankerId, cacheHit: true, fallback: false };
+    if (hit && at - hit.at < this.cacheTtlMs) return { scores: hit.scores, ranker: req.rankerId, cacheHit: true, fallback: false, attempted: false };
     const ranker = this.#rankers.get(req.rankerId);
-    if (!ranker) return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, error: "ranker_missing" };
-    if (this.circuitOpen(req.rankerId, at)) return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, error: "circuit_open" };
+    if (!ranker) return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, attempted: false, error: "ranker_missing" };
+    if (this.circuitOpen(req.rankerId, at)) return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, attempted: false, error: "circuit_open" };
 
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -235,13 +468,13 @@ export class RankerCascade {
       this.#failures.delete(req.rankerId);
       this.#cache.set(key, { scores, at });
       while (this.#cache.size > this.maxCacheEntries) this.#cache.delete(this.#cache.keys().next().value!);
-      return { scores, ranker: req.rankerId, cacheHit: false, fallback: false };
+      return { scores, ranker: req.rankerId, cacheHit: false, fallback: false, attempted: true };
     } catch (error) {
       const f = this.#failures.get(req.rankerId) ?? { count: 0 };
       f.count++;
       if (f.count >= this.circuitAfter) f.openedAt = at;
       this.#failures.set(req.rankerId, f);
-      return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, error: (error as Error).message };
+      return { scores: [], ranker: req.rankerId, cacheHit: false, fallback: true, attempted: true, error: (error as Error).message };
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -262,6 +495,20 @@ export interface RelevanceOutcome {
   cacheHit: boolean;
   elapsedMs: number;
   shadow: boolean;
+  /** Additive Phase 3.1 observability fields; optional for v0.1.1 TypeScript compatibility. */
+  eligible?: boolean;
+  skipReason?: string;
+  proposedSavedTokens?: number;
+  /** Backward-compatible alias for attemptedCostUsd (cost of calls actually attempted). */
+  estimatedCostUsd?: number;
+  /** Modeled cost if the ranker were called for this input. */
+  modeledCostUsd?: number;
+  /** Modeled cost for ranker invocations actually attempted. */
+  attemptedCostUsd?: number;
+  /** Actual cost reported by the ranker; 0 when no paid call occurred, undefined when unavailable. */
+  actualCostUsd?: number;
+  protectedLines?: number;
+  tokenBudget?: number;
 }
 
 export class RelevanceEngine {
@@ -287,13 +534,37 @@ export class RelevanceEngine {
 
   async process(input: { tool: string; text: string; task: string; source: string; sourcePath?: string }): Promise<RelevanceOutcome> {
     const start = Date.now();
-    const originalTokens = estimateTokens(input.text);
-    const base = { originalTokens, keptTokens: originalTokens, ratio: 1, ranker: this.config.ranker, fallback: false, cacheHit: false, elapsedMs: 0, shadow: this.mode === "shadow" };
-    if (this.mode === "off") return { ...base, changed: false, reason: "mode_off" };
+    const normalizedLines = normalizeLines(input.text);
+    const rawOriginalTokens = estimateTokens(input.text);
+    const normalizedOriginalTokens = estimateTokens(normalizedLines.join("\n"));
+    const originalTokens = this.mode === "shadow" ? normalizedOriginalTokens : rawOriginalTokens;
+    const base: RelevanceOutcome = {
+      changed: false,
+      reason: "mode_off",
+      originalTokens,
+      keptTokens: originalTokens,
+      ratio: 1,
+      ranker: this.config.ranker,
+      fallback: false,
+      cacheHit: false,
+      elapsedMs: 0,
+      shadow: this.mode === "shadow",
+      eligible: false,
+      proposedSavedTokens: 0,
+      estimatedCostUsd: 0,
+      modeledCostUsd: 0,
+      attemptedCostUsd: 0,
+      actualCostUsd: 0,
+      protectedLines: 0,
+      tokenBudget: 0,
+    };
+    if (this.mode === "off") return { ...base, reason: "mode_off", skipReason: "mode_off" };
     const gated = gate({ tool: input.tool, text: input.text, config: this.config });
-    if (!gated.eligible) return { ...base, changed: false, reason: gated.reason };
-    if (gated.lines.length > this.config.maxInputLines) return { ...base, changed: false, reason: "input_cap" };
+    if (!gated.eligible) return { ...base, reason: gated.reason, skipReason: gated.reason };
+    if (gated.lines.length > this.config.maxInputLines) return { ...base, reason: "input_cap", skipReason: "input_cap" };
 
+    const ranker = this.cascade.get(this.config.ranker);
+    const modeledCostUsd = (originalTokens * (ranker?.costModel.usdPerMillionInputTokens ?? 0)) / 1_000_000;
     const questions = deriveQuestions(input.task);
     const ranked = await this.cascade.rank({
       rankerId: this.config.ranker,
@@ -303,8 +574,70 @@ export class RelevanceEngine {
       questions,
       timeoutMs: this.config.timeoutMs,
     });
-    if (ranked.fallback) return { ...base, changed: false, reason: "ranker_fallback", fallback: true, cacheHit: ranked.cacheHit, elapsedMs: Date.now() - start };
+    const attempted = ranked.attempted === true;
+    const attemptedCostUsd = attempted ? modeledCostUsd : 0;
+    const actualCostUsd = !attempted || modeledCostUsd === 0 ? 0 : undefined;
+    const costFields = { modeledCostUsd, attemptedCostUsd, actualCostUsd, estimatedCostUsd: attemptedCostUsd };
+    if (ranked.fallback) {
+      return {
+        ...base,
+        ...costFields,
+        eligible: true,
+        reason: "ranker_fallback",
+        skipReason: "ranker_fallback",
+        fallback: true,
+        cacheHit: ranked.cacheHit,
+        elapsedMs: Date.now() - start,
+      };
+    }
 
+    // Shadow evaluation uses the new rendered-token-budget packer and never mutates results or stores originals.
+    if (this.mode === "shadow") {
+      const packed = packLinesByTokenBudget({
+        lines: gated.lines,
+        scores: ranked.scores,
+        targetRatio: this.config.targetRatio,
+        maxRatio: this.config.maxRatio,
+        minKeep: this.config.minKeepLines,
+        neighbour: this.config.neighbour,
+        headTailGuard: this.config.headTailGuard,
+      });
+      const renderedTokens = estimateTokens(packed.text);
+      const common: RelevanceOutcome = {
+        ...base,
+        ...costFields,
+        eligible: true,
+        cacheHit: ranked.cacheHit,
+        protectedLines: packed.protectedIndices.length,
+        tokenBudget: packed.tokenBudget,
+        keptTokens: renderedTokens,
+        ratio: renderedTokens / originalTokens,
+        elapsedMs: Date.now() - start,
+      };
+      if (packed.protectedBudgetExceeded) {
+        return {
+          ...common,
+          changed: false,
+          reason: "protected_budget_exceeded",
+          skipReason: "protected_budget_exceeded",
+          keptTokens: originalTokens,
+          ratio: 1,
+          proposedSavedTokens: 0,
+        };
+      }
+      if (renderedTokens >= originalTokens) {
+        return { ...common, changed: false, reason: "no_expansion_guard", skipReason: "no_expansion_guard", proposedSavedTokens: 0 };
+      }
+      return {
+        ...common,
+        changed: false,
+        reason: "shadow_counterfactual",
+        proposedSavedTokens: originalTokens - renderedTokens,
+        shadow: true,
+      };
+    }
+
+    // Enforce preserves v0.1.1 packing semantics (line-count budget, minKeepLines, neighbour, head/tail guard).
     const packed = packLines({
       lines: gated.lines,
       scores: ranked.scores,
@@ -314,25 +647,41 @@ export class RelevanceEngine {
       neighbour: this.config.neighbour,
       headTailGuard: this.config.headTailGuard,
     });
-
     const previewTokens = estimateTokens(packed.text);
-    // Shadow is measurement only: never write the original, never return text.
-    if (this.mode === "shadow") {
-      if (previewTokens >= originalTokens) return { ...base, changed: false, reason: "no_expansion_guard", elapsedMs: Date.now() - start };
-      return {
-        changed: false, reason: "shadow_counterfactual", originalTokens, keptTokens: previewTokens, ratio: previewTokens / originalTokens,
-        ranker: ranked.ranker, fallback: false, cacheHit: ranked.cacheHit, elapsedMs: Date.now() - start, shadow: true,
-      };
-    }
+    const protectedCount = protectedLineIndices(gated.lines, this.config.headTailGuard).length;
+    const common = {
+      ...base,
+      ...costFields,
+      eligible: true,
+      cacheHit: ranked.cacheHit,
+      protectedLines: protectedCount,
+      elapsedMs: Date.now() - start,
+    };
     // Enforce must be able to restore every elided line. Without explicit storage consent, fail open.
     if (!this.allowStorage) {
-      return { ...base, changed: false, reason: "storage_consent_required", keptTokens: previewTokens, ratio: previewTokens / originalTokens, fallback: true, cacheHit: ranked.cacheHit, elapsedMs: Date.now() - start };
+      return {
+        ...common,
+        changed: false,
+        reason: "storage_consent_required",
+        skipReason: "storage_consent_required",
+        keptTokens: previewTokens,
+        ratio: previewTokens / originalTokens,
+        fallback: true,
+        proposedSavedTokens: 0,
+      };
     }
     let ref;
     try {
       ref = this.store.put(input.text, { source: input.source, tool: input.tool });
     } catch {
-      return { ...base, changed: false, reason: "storage_error", fallback: true, cacheHit: ranked.cacheHit, elapsedMs: Date.now() - start };
+      return {
+        ...common,
+        changed: false,
+        reason: "storage_error",
+        skipReason: "storage_error",
+        fallback: true,
+        proposedSavedTokens: 0,
+      };
     }
     const text = packed.text
       .split("\n")
@@ -351,8 +700,17 @@ export class RelevanceEngine {
       })
       .join("\n");
     const keptTokens = estimateTokens(text);
-    if (keptTokens >= originalTokens) return { ...base, changed: false, reason: "no_expansion_guard", elapsedMs: Date.now() - start };
+    if (keptTokens >= originalTokens) {
+      return {
+        ...common,
+        changed: false,
+        reason: "no_expansion_guard",
+        skipReason: "no_expansion_guard",
+        proposedSavedTokens: 0,
+      };
+    }
     return {
+      ...common,
       changed: true,
       reason: "compressed",
       text,
@@ -361,11 +719,9 @@ export class RelevanceEngine {
       originalTokens,
       keptTokens,
       ratio: keptTokens / originalTokens,
-      ranker: ranked.ranker,
       fallback: false,
-      cacheHit: ranked.cacheHit,
-      elapsedMs: Date.now() - start,
       shadow: false,
+      proposedSavedTokens: originalTokens - keptTokens,
     };
   }
 }

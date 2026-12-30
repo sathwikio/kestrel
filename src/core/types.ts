@@ -57,6 +57,15 @@ export type KestrelEvent =
       cacheHit: boolean;
       elapsedMs: number;
       shadow: boolean;
+      eligible?: boolean;
+      skipReason?: string;
+      proposedSavedTokens?: number;
+      estimatedCostUsd?: number;
+      modeledCostUsd?: number;
+      attemptedCostUsd?: number;
+      actualCostUsd?: number;
+      protectedLines?: number;
+      tokenBudget?: number;
       at: number;
     }
   | { type: "relevance.restore"; sessionId: string; turnId: string; sha256: string; at: number }
