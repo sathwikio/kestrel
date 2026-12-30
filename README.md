@@ -4,7 +4,7 @@
 
 Kestrel is a local-first plugin for OpenCode. It records what a session spends, can suggest a smaller tool catalog, and can trim long tool output without summarizing it. Models, providers, permissions and your OpenCode config stay as they are.
 
-Kestrel v0.1.1 is an experimental public release. It is not published to npm. See the [v0.1.1 release notes](docs/releases/v0.1.1.md).
+Kestrel v0.2.0 is an experimental public release. It is not published to npm. See the [v0.2.0 release notes](docs/releases/v0.2.0.md) and [changelog](CHANGELOG.md).
 
 ## What it does
 
@@ -13,6 +13,8 @@ Kestrel v0.1.1 is an experimental public release. It is not published to npm. Se
 - **Relevance** ranks lines with local BM25. `enforce` replaces long shell output only with separate original-output storage consent. `read` is never compressed.
 
 The default after consent is **Telemetry-only**. Optimization modules stay off until a project enables them.
+
+**v0.2.0 shadow optimization:** Phase 3.1 adds deterministic shadow evaluation and metadata-only observability. In `shadow` mode, eligible long `shell`/`bash`/`grep` output is measured with a rendered-token-budget packer (including separators and elision markers); Kestrel records eligibility, skip reasons, proposed savings, protected-line counts and modeled/attempted/actual cost fields without mutating results or storing originals. Defaults, consent controls and the legacy v0.1.1 enforcement packer are unchanged. No live Jev/Raven calls, network ranker or automatic context removal are implemented. See the [v0.2.0 release notes](docs/releases/v0.2.0.md) and [Phase 3.1 report](docs/research/phase3.1-report.md).
 
 ## Architecture
 
@@ -34,7 +36,7 @@ flowchart LR
   R --> Marker[Elision marker]
 ```
 
-The adapter registers hooks in a fixed order: telemetry, then decisions, then relevance. It never registers permission, provider or model transforms. Only two points can change session behavior: the tool catalog and a long tool result. See [implementation notes](docs/iterations.md#implementation-notes-v011).
+The adapter registers hooks in a fixed order: telemetry, then decisions, then relevance. It never registers permission, provider or model transforms. Only two points can change session behavior: the tool catalog and a long tool result. See [implementation notes](docs/iterations.md#implementation-notes-v020).
 
 ## Module behavior
 
@@ -125,7 +127,7 @@ In the target project, create `.opencode/plugins/package.json`:
   "private": true,
   "type": "module",
   "dependencies": {
-    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.1.1.tgz",
+    "@kestrel/opencode": "file:/absolute/path/to/kestrel-opencode-0.2.0.tgz",
     "@opencode/plugin": "2.6.7"
   }
 }
@@ -189,11 +191,15 @@ No provider, model, permission or `opencode.json` entry is changed by install or
 
 ## Future research
 
-Model-assisted decisions and optional Whiskers/Spotlight integration are research directions only. Neither is an implemented feature of v0.1.1. Decisions are deterministic BM25 and RRF. Relevance uses local BM25 only, with no network ranker.
+Model-assisted decisions and optional Whiskers/Spotlight integration are research directions only. Neither is an implemented feature of v0.2.0. Decisions are deterministic BM25 and RRF. Relevance uses local BM25 only, with no network ranker. The proposed Jev sidecar and offline Raven evaluation interfaces are design notes only; live external model calls remain unimplemented and disabled.
 
 ## Docs
 
+- [Changelog](CHANGELOG.md)
+- [v0.2.0 release notes](docs/releases/v0.2.0.md)
 - [Evaluation methodology and results](docs/evaluations/README.md)
+- [Phase 2 research report](docs/research/phase2-research-report.md)
+- [Phase 3.1 report](docs/research/phase3.1-report.md)
 - [Privacy and operations](docs/privacy-operations.md)
 - [Verification record](docs/verification.md)
 - [Iteration notes](docs/iterations.md)

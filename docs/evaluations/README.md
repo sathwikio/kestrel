@@ -1,6 +1,6 @@
 # Kestrel evaluations
 
-This directory contains the published, anonymized evaluation record bundled with Kestrel v0.1.1. The evaluations were run against v0.1.0 behavior.
+This directory contains the published, anonymized evaluation record bundled with Kestrel v0.2.0. The evaluations were run against v0.1.0 behavior; Phase 2/3.1 shadow research and validation are documented in the research reports and v0.2.0 release notes.
 
 **What is published:** aggregate metrics, per-task medians keyed only as `t1`–`t5`, environment details, methodology and limitations.
 

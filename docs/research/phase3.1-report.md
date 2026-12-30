@@ -1,8 +1,8 @@
 # Kestrel Phase 3.1 report — deterministic optimization and shadow observability
 
-**Status:** Phase 3 validation complete on development branch `phase3.1-deterministic-shadow`, based on verified `v0.1.1` (`78fa753593138b1f6fb6c00c7f4783b65711a24d`). Prepared for merge review; not merged or published.
+**Status:** Phase 3 validation complete. Merged in `f70e048d6b53b3143b8b42eb2a3a9ee30c36a8fe` (PR #15) and released as the experimental v0.2.0 pre-release, based on verified `v0.1.1` (`78fa753593138b1f6fb6c00c7f4783b65711a24d`).
 
-**Scope guardrails:** no external API calls, no stored credential access, no installed-plugin modification, no automatic context removal, no live Jev integration, and no release. Jev and Raven remain disabled and unimplemented at runtime. Existing uncommitted work on the branch was preserved and extended.
+**Scope guardrails:** implementation and validation used no external API calls, stored credential access, installed-plugin modification, automatic context removal, or live Jev/Raven integration. Jev and Raven remain disabled and unimplemented at runtime. Existing uncommitted work on the development branch was preserved and extended.
 
 ## 1. Source changes
 
