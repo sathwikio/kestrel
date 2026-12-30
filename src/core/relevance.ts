@@ -555,7 +555,6 @@ export class RelevanceEngine {
       modeledCostUsd: 0,
       attemptedCostUsd: 0,
       actualCostUsd: 0,
-      protectedLines: 0,
       tokenBudget: 0,
     };
     if (this.mode === "off") return { ...base, reason: "mode_off", skipReason: "mode_off" };
@@ -648,13 +647,11 @@ export class RelevanceEngine {
       headTailGuard: this.config.headTailGuard,
     });
     const previewTokens = estimateTokens(packed.text);
-    const protectedCount = protectedLineIndices(gated.lines, this.config.headTailGuard).length;
     const common = {
       ...base,
       ...costFields,
       eligible: true,
       cacheHit: ranked.cacheHit,
-      protectedLines: protectedCount,
       elapsedMs: Date.now() - start,
     };
     // Enforce must be able to restore every elided line. Without explicit storage consent, fail open.

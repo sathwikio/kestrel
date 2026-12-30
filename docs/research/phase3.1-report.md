@@ -38,7 +38,7 @@
 
 - **Eligibility gate reused:** allowed tools remain `shell`/`bash`/`grep`; `read`/`read_file` are ineligible with `tool_not_enabled`; existing `minTokens`, `minLines`, `maxInputLines`, error/diff/short-shell guards and already-compressed guard are reused after normalization.
 - **Shadow token budget:** selection uses `estimateTokens` on the rendered proposal, including newline separators and pending elision markers. Protected lines are always included; if the minimal rendered protected proposal exceeds `maxRatio`, the original output is preserved with `protected_budget_exceeded`. Selection is deterministic by effective score (with neighbour preference) and checks exact rendered cost per addition; no DP memory allocation is required.
-- **Enforce compatibility:** enforce still uses the legacy line-count packer and existing marker/storage/fallback behavior; shadow mode is the only mode using rendered-token-budget packing and never stores originals or mutates results.
+- **Enforce compatibility:** enforce still uses the legacy line-count packer and existing marker/storage/fallback behavior; shadow mode is the only mode using rendered-token-budget packing and never stores originals or mutates results. The shadow-only `protected_lines` metric is omitted in enforce mode because legacy `packLines` does not apply structural protection.
 - **No forced top-1 fallback:** if no safe selection is possible, the original output is preserved; there is no automatic replacement with a single top-scoring line.
 - **Original-output fallback:** ranker missing/timeout/error/circuit-open, storage consent missing, storage error and no-expansion guard preserve original output; shadow protected-budget overflow preserves original output and records a skip reason.
 - **Cost accounting:** telemetry emits `kestrel.relevance.estimated_cost_usd` (attempted alias), `modeled_cost_usd`, `attempted_cost_usd` and `actual_cost_usd` only when defined; no prompt/tool content is added.
@@ -49,7 +49,7 @@
 Command: `npm run verify` (typecheck, unit/integration tests, offline evaluation, clean-room package check).
 
 - **Typecheck:** passed.
-- **Tests:** **95 passed** across 7 files (baseline 78; Phase 3.1 suite 16 + release-gate addition).
+- **Tests:** **96 passed** across 7 files (baseline 78; Phase 3.1 suite 17 + release-gate addition).
 - **Offline evaluation:** 12 cases; mean token reduction **0.6015**, minimum **0.6000**, mean needed-line recall **1.0**, p95 **2 ms**, failures **0**; all four gates true (reduction ≥20%, recall ≥90%, p95 ≤50 ms, zero fallbacks).
 - **Package verification:** **13/13 checks passed**; tarball includes dist/docs/readme/license, excludes `node_modules`, clean install/import/removal succeeds, runtime dependency is zod only, and built core has no harness import.
 - **Release gates:** metadata-only telemetry, zero shadow mutations, no stored credentials, no network client in core, no publish script, and protective `.gitignore` checks all pass.

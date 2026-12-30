@@ -255,7 +255,9 @@ describe("GATE 2 — all eight module configurations", () => {
       assert: ({ event, before, records, state }) => {
         expect(event.result.content[0].text.length).toBeLessThan(before.length);
         expect(event.result.content[0].text).toContain("elided by kestrel");
-        expect(records.some((r) => r.type === "relevance" && r.attributes["kestrel.relevance.shadow"] === false)).toBe(true);
+        const enforced = records.find((r) => r.type === "relevance" && r.attributes["kestrel.relevance.shadow"] === false);
+        expect(enforced).toBeDefined();
+        expect(enforced!.attributes["kestrel.relevance.protected_lines"]).toBeUndefined();
         expect(blobs(state).length).toBe(1);
       },
     },

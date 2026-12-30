@@ -226,6 +226,42 @@ describe("Phase 3.1 deterministic shadow optimization", () => {
     const keptOriginalLines = out.text!.split("\n").filter((line) => originalSet.has(line)).length;
     expect(keptOriginalLines).toBe(legacy.keptLines);
     expect(out.keptTokens).toBe(estimateTokens(out.text!));
+    expect(out.protectedLines).toBeUndefined();
+    expect(store.has(out.sha256!)).toBe(true);
+  });
+
+  it("omits protected_lines in enforce mode when legacy packing drops a structural line", async () => {
+    const lines = Array.from({ length: 200 }, (_, i) => (i === 100 ? "ERROR critical failure" : `line ${i} routine output`));
+    const ranker: LineRanker = {
+      id: "local-bm25",
+      costModel: { usdPerMillionInputTokens: 0, p50Ms: 1 },
+      async score(req) {
+        return req.items.map(() => 0);
+      },
+    };
+    const cfg = RelevanceConfigSchema.parse({
+      mode: "enforce",
+      tools: ["shell"],
+      minTokens: 100,
+      minLines: 20,
+      targetRatio: 0.4,
+      maxRatio: 0.6,
+      minKeepLines: 12,
+      neighbour: 1,
+      headTailGuard: 3,
+      timeoutMs: 250,
+      maxCacheEntries: 16,
+    });
+    const store = new ProvenanceStore(join(dir, "enforce-zero-scores"));
+    const out = await new RelevanceEngine(cfg, store, [ranker], "enforce", { allowStorage: true }).process({
+      tool: "shell",
+      text: lines.join("\n"),
+      task: "x",
+      source: "shell",
+    });
+    expect(out.changed).toBe(true);
+    expect(out.text).not.toContain("ERROR critical failure");
+    expect(out.protectedLines).toBeUndefined();
     expect(store.has(out.sha256!)).toBe(true);
   });
 
