@@ -116,7 +116,12 @@ export default Plugin.define({
               emit({
                 type: "relevance", sessionId: event.sessionID, turnId: state.turnId, ranker: outcome.ranker, tool: event.tool,
                 originalTokens: outcome.originalTokens, keptTokens: outcome.keptTokens, ratio: outcome.ratio, sha256: outcome.sha256 ?? sha256(text),
-                fallback: outcome.fallback, cacheHit: outcome.cacheHit, elapsedMs: outcome.elapsedMs, shadow: outcome.shadow, at: Date.now(),
+                fallback: outcome.fallback, cacheHit: outcome.cacheHit, elapsedMs: outcome.elapsedMs, shadow: outcome.shadow,
+                eligible: outcome.eligible, skipReason: outcome.skipReason, proposedSavedTokens: outcome.proposedSavedTokens,
+                estimatedCostUsd: outcome.estimatedCostUsd, modeledCostUsd: outcome.modeledCostUsd,
+                attemptedCostUsd: outcome.attemptedCostUsd, actualCostUsd: outcome.actualCostUsd,
+                protectedLines: outcome.protectedLines, tokenBudget: outcome.tokenBudget,
+                at: Date.now(),
               });
               if (mode === "enforce" && outcome.changed && outcome.text) replaceToolText(event.result, outcome.text);
             });

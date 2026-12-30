@@ -20,7 +20,7 @@ The five unverified items in the architecture (§4) are therefore treated as fol
 
 ## Automated tests
 
-`npm test` → **78 passed**. Coverage: consent gate and config precedence (user < project < options, managed wins, invalid managed fails closed), secret redaction, metadata telemetry content-freedom, JSONL batching/rotation, BM25 line ranking, packing/neighbours/guards, provenance retention and path traversal rejection, shadow vs enforce, fail-open (missing/timeout/allowlist), cache, decision safety (core/named kept, denied excluded, bounded prior, confidence fail-open, rejection memory), supervisor circuit breaking/isolation, adapter result-shape handling, current-task extraction, the core/harness import boundary, and command payloads/diagnostics (status, consent, revoke, restore, config, invalid actions and delivery failures), active-runtime revocation, cost/usage precision and turn correlation.
+`npm test` → **96 passed** (Phase 3.1 development branch; baseline v0.1.1 was 78). Coverage: consent gate and config precedence (user < project < options, managed wins, invalid managed fails closed), secret redaction, metadata telemetry content-freedom, JSONL batching/rotation, BM25 line ranking, legacy packing/neighbours/guards, provenance retention and path traversal rejection, shadow vs enforce, fail-open (missing/timeout/allowlist), cache, decision safety (core/named kept, denied excluded, bounded prior, confidence fail-open, rejection memory), supervisor circuit breaking/isolation, adapter result-shape handling, current-task extraction, the core/harness import boundary, and command payloads/diagnostics (status, consent, revoke, restore, config, invalid actions and delivery failures), active-runtime revocation, cost/usage precision and turn correlation. Phase 3.1 adds gate trailing-line normalization, rendered-token-budget shadow packing, `minKeepLines`/`neighbour` shadow semantics, legacy enforce preservation, modeled/attempted/actual cost distinctions, broadened structural protection, empty-input handling, optional `RelevanceOutcome` compatibility and omission of the shadow-only `protected_lines` metric in enforce mode.
 
 ## Offline replay evaluation
 
@@ -28,15 +28,36 @@ The five unverified items in the architecture (§4) are therefore treated as fol
 
 ```
 cases: 12
-meanTokenReduction: 0.5101 (51.0%)
-minTokenReduction: 0.4869
+meanTokenReduction: 0.6015 (60.2%)
+minTokenReduction: 0.6000
 meanNeededLineRecall: 1.0
-p95Ms: 1.12
+p95Ms: 2
 failures: 0
 gates: all true (mean reduction ≥20%, recall ≥90%, p95 ≤50ms, zero fallbacks)
 ```
 
-The 51% mean reduction is measured on the core packer at target 0.40 / max 0.60. Enforcement is opt-in and requires separate original-output storage consent; it is gated on session-level measurement, not this synthetic suite.
+The offline evaluation runs the shadow rendered-token-budget packer at target 0.40 / max 0.60; measured reduction reflects the rendered proposal including separators and pending elision markers. Enforcement is opt-in and retains v0.1.1 line-count packing; it requires separate original-output storage consent and is gated on session-level measurement, not this synthetic suite.
+
+## Phase 3.1 isolated local-provider validation (2026-12-30)
+
+A throwaway validation harness installed the built package tarball into a temporary OpenCode 2.6.7 project with isolated `HOME`/`XDG_*`/`KESTREL_CONFIG_DIR`/`KESTREL_STATE_DIR`, a loopback OpenAI-compatible mock provider, and a downstream probe plugin registered after Kestrel. No global plugin, global config, stored credentials or paid model endpoints were used.
+
+**Result: 46/46 checks passed across eight native scenarios.**
+
+| Scenario | Evidence |
+|---|---|
+| Consent off | Plugin loaded; **0 telemetry records**; downstream shell result byte-identical; no blobs. |
+| Telemetry only | Metadata records emitted; downstream result unchanged; no prompt/tool/file/error content in telemetry; no blobs. |
+| Shadow long output | Eligible counterfactual: original tokens **2,373**, rendered token budget **949**, kept tokens **938**, proposed saved **1,435**, protected lines **10**, all cost fields **0**; downstream result byte-identical and unmodified; no blobs. |
+| Shadow short output | `eligible:false`, `skip_reason:"too_few_lines"`, proposed savings 0; downstream result unchanged. |
+| Shadow file read | Long `read` output recorded `eligible:false`, `skip_reason:"tool_not_enabled"`; no file content in telemetry; downstream result unchanged. |
+| Shadow error output | Error traceback recorded `eligible:false`, `skip_reason:"error_output_guard"`; downstream result unchanged; no traceback text in telemetry. |
+| Shadow fallback | Protected budget overflow recorded `skip_reason:"protected_budget_exceeded"`, original tokens retained, proposed savings 0; downstream result unchanged; no blobs. |
+| Enforce long output | Legacy v0.1.1 packing still applied (`shadow:false`), downstream probe saw the elision marker and shorter result, original blob stored and bytes matched original. |
+
+**Gate normalization / enforcement parity:** `gate` now removes trailing empty lines before existing line/token counts and guards; non-trailing fixtures retain identical eligibility reasons (`eligible`, `too_few_lines`, `diff_guard`, etc.), while 19 lines plus a trailing newline correctly remain `too_few_lines`. Enforce still calls legacy `packLines` (line-count budget, `minKeepLines`, `neighbour`, head/tail guard) and existing enforcement fallback semantics are unchanged.
+
+**Offline evaluation packing path:** `scripts/eval.mjs` constructs `RelevanceEngine` in `shadow` mode; the reported `eval-results.json` numbers are produced by the shadow rendered-token-budget packer (`packLinesByTokenBudget`), not the legacy enforce `packLines` path.
 
 ## Native evaluation (real OpenCode 2.6.7)
 

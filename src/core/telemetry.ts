@@ -88,6 +88,15 @@ export function toRecord(event: DeepReadonly<KestrelEvent>, installationId: stri
       attrs["kestrel.relevance.cache_hit"] = event.cacheHit;
       attrs["kestrel.relevance.elapsed_ms"] = num(event.elapsedMs);
       attrs["kestrel.relevance.shadow"] = event.shadow;
+      if (event.eligible !== undefined) attrs["kestrel.relevance.eligible"] = event.eligible;
+      if (event.skipReason !== undefined) attrs["kestrel.relevance.skip_reason"] = event.skipReason;
+      if (event.proposedSavedTokens !== undefined) attrs["kestrel.relevance.proposed_saved_tokens"] = num(event.proposedSavedTokens);
+      if (event.estimatedCostUsd !== undefined) putFinite(attrs, "kestrel.relevance.estimated_cost_usd", event.estimatedCostUsd);
+      if (event.modeledCostUsd !== undefined) putFinite(attrs, "kestrel.relevance.modeled_cost_usd", event.modeledCostUsd);
+      if (event.attemptedCostUsd !== undefined) putFinite(attrs, "kestrel.relevance.attempted_cost_usd", event.attemptedCostUsd);
+      if (event.actualCostUsd !== undefined) putFinite(attrs, "kestrel.relevance.actual_cost_usd", event.actualCostUsd);
+      if (event.protectedLines !== undefined) attrs["kestrel.relevance.protected_lines"] = num(event.protectedLines);
+      if (event.tokenBudget !== undefined) attrs["kestrel.relevance.token_budget"] = num(event.tokenBudget);
       break;
     case "relevance.restore":
       attrs["session.id"] = sha256(event.sessionId).slice(0, 16);
